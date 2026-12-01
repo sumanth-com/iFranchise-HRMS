@@ -234,7 +234,7 @@ export async function loadLeaveEmployeePolicyState(
       .schema("hrms")
       .from("employees")
       .select(
-        "id, date_of_joining, probation_end_date, employment_status, organization_id, employment_types:employment_type_id (code, is_full_time)",
+        "id, date_of_joining, full_time_effective_date, probation_end_date, employment_status, organization_id, employment_types:employment_type_id (code, is_full_time)",
       )
       .eq("id", employeeId)
       .maybeSingle(),
@@ -272,7 +272,7 @@ export async function loadLeaveEmployeePolicyState(
       .schema("hrms")
       .from("employees")
       .select(
-        "id, date_of_joining, employment_status, organization_id, employment_types:employment_type_id (code, is_full_time)",
+        "id, date_of_joining, full_time_effective_date, employment_status, organization_id, employment_types:employment_type_id (code, is_full_time)",
       )
       .eq("id", employeeId)
       .maybeSingle();
@@ -340,6 +340,7 @@ export async function loadLeaveEmployeePolicyState(
   return {
     employeeId,
     joiningDate: employeeRow.date_of_joining,
+    fullTimeEffectiveDate: employeeRow.full_time_effective_date ?? null,
     employmentStatus: employeeRow.employment_status,
     gender: profileResult.data?.gender ?? null,
     usedAndPendingByType,
@@ -568,6 +569,7 @@ export async function evaluateLeaveApplication(
     asOfDate: input.startDate,
     monthUsedDays: monthUsedCl,
     monthPendingDays: monthPendingCl,
+    fullTimeEffectiveDate: employee.fullTimeEffectiveDate,
     probationUsedAndPendingCl: employee.usedAndPendingByType[CASUAL_LEAVE_CODE] ?? 0,
     usedAndPendingByType: employee.usedAndPendingByType,
     probation: runtime.probation,

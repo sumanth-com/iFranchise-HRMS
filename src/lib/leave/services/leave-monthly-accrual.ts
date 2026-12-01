@@ -7,7 +7,7 @@ import {
 import type { LeaveEligibilityBand } from "@/lib/leave/leave-eligibility";
 import { resolveLeaveEligibilityBand } from "@/lib/leave/leave-eligibility";
 import { getCurrentBalanceYear } from "@/lib/leave/services/leave-utils";
-import { paidDaysFromLeaveRequest, roundLeaveDays } from "@/lib/leave/services/leave-usage";
+import { paidDaysFromLeaveRequest, paidLeaveDaysInRange, roundLeaveDays } from "@/lib/leave/services/leave-usage";
 
 /** Casual Leave and Earned Leave each accrue 1 day per calendar month. */
 export const MONTHLY_ACCRUAL_LEAVE_CODES = ["CL", "EL"] as const;
@@ -152,12 +152,12 @@ async function loadMonthLeaveUsage(
   const { data, error } = await supabase
     .schema("hrms")
     .from("leave_requests")
-    .select("leave_status, total_days, duration_breakdown, start_date")
+    .select("leave_status, total_days, duration_breakdown, start_date, end_date")
     .eq("employee_id", employeeId)
     .eq("leave_type_id", leaveTypeId)
     .in("leave_status", ["approved", "pending"])
-    .gte("start_date", monthStart)
     .lte("start_date", monthEnd)
+    .gte("end_date", monthStart)
     .is("deleted_at", null);
 
   if (error) {
@@ -168,7 +168,15 @@ async function loadMonthLeaveUsage(
   let used = 0;
   let pending = 0;
   for (const request of data ?? []) {
-    const paid = paidDaysFromLeaveRequest(request);
+    const paid = paidLeaveDaysInRange(
+      {
+        startDate: request.start_date,
+        endDate: request.end_date,
+        total_days: request.total_days,
+        duration_breakdown: request.duration_breakdown,
+      },
+      { start: monthStart, end: monthEnd },
+    );
     if (request.leave_status === "approved") used += paid;
     else if (request.leave_status === "pending") pending += paid;
   }
@@ -312,7 +320,57 @@ export async function ensureEmployeeMonthlyLeaveAccruals(
     const used = Math.max(0, Number(row.used_days));
     const pending = Math.max(0, Number(row.pending_days));
 
-    // Intern / probation: no EL; CL is monthly (0 in month 1), not a YTD seed.
+    // CL is a fresh monthly entitlement for every eligible employee. Persist the
+    // YTD usage separately in the ledger while exposing only the current month's
+    // unused portion as the available balance.
+    if (code === "CL") {
+      const internEntitlement = resolveInternProbationClEntitlement({
+        joiningDate,
+        employmentStatus: profile.employmentStatus,
+        leaveEligibilityBand,
+        asOfDate: asOf,
+      });
+      const monthlyEntitlement =
+        internEntitlement?.monthlyEntitlement ??
+        (countMonthlyAccrualCredits({ joiningDate: accrualStartDate, balanceYear, asOfDate: asOf }) > 0
+          ? MONTHLY_ACCRUAL_DAYS_PER_MONTH
+          : 0);
+      const monthUsage = await loadMonthLeaveUsage(supabase, employeeId, row.leave_type_id, asOf);
+      const stored = resolveInternClStoredBalance({
+        monthlyEntitlement,
+        yearUsedDays: used,
+        yearPendingDays: pending,
+        monthUsedDays: monthUsage.used,
+        monthPendingDays: monthUsage.pending,
+      });
+      const accruedThrough = row.accrued_through_month
+        ? String(row.accrued_through_month).slice(0, 10)
+        : null;
+      if (
+        roundLeaveDays(Number(row.allocated_days)) !== stored.allocatedDays ||
+        roundLeaveDays(Number(row.balance_days)) !== stored.balanceDays ||
+        accruedThrough !== currentMonthStart
+      ) {
+        const { error: updateError } = await supabase
+          .schema("hrms")
+          .from("leave_balances")
+          .update({
+            allocated_days: stored.allocatedDays,
+            balance_days: stored.balanceDays,
+            accrued_through_month: currentMonthStart,
+            updated_at: now,
+            ...(options?.actorUserId ? { updated_by: options.actorUserId } : {}),
+          })
+          .eq("id", row.id)
+          .is("deleted_at", null);
+        if (updateError) {
+          console.error("[leave] monthly accrual CL reconcile failed", updateError.message);
+        }
+      }
+      continue;
+    }
+
+    // Intern / probation: no EL.
     if (leaveEligibilityBand === "cl_only") {
       if (code === "EL") {
         const allocated = roundLeaveDays(Math.max(0, used + pending));
@@ -344,50 +402,6 @@ export async function ensureEmployeeMonthlyLeaveAccruals(
         continue;
       }
 
-      if (code === "CL") {
-        const entitlement = resolveInternProbationClEntitlement({
-          joiningDate,
-          employmentStatus: profile.employmentStatus,
-          leaveEligibilityBand,
-          asOfDate: asOf,
-        });
-        const monthly = entitlement?.monthlyEntitlement ?? 0;
-        const monthUsage = await loadMonthLeaveUsage(supabase, employeeId, row.leave_type_id, asOf);
-        const stored = resolveInternClStoredBalance({
-          monthlyEntitlement: monthly,
-          yearUsedDays: used,
-          yearPendingDays: pending,
-          monthUsedDays: monthUsage.used,
-          monthPendingDays: monthUsage.pending,
-        });
-        const allocated = stored.allocatedDays;
-        const balanceDays = stored.balanceDays;
-        const accruedThrough = row.accrued_through_month
-          ? String(row.accrued_through_month).slice(0, 10)
-          : null;
-        const same =
-          roundLeaveDays(Number(row.allocated_days)) === allocated &&
-          roundLeaveDays(Number(row.balance_days)) === balanceDays &&
-          accruedThrough === currentMonthStart;
-        if (!same) {
-          const { error: updateError } = await supabase
-            .schema("hrms")
-            .from("leave_balances")
-            .update({
-              allocated_days: allocated,
-              balance_days: balanceDays,
-              accrued_through_month: currentMonthStart,
-              updated_at: now,
-              ...(options?.actorUserId ? { updated_by: options.actorUserId } : {}),
-            })
-            .eq("id", row.id)
-            .is("deleted_at", null);
-          if (updateError) {
-            console.error("[leave] monthly accrual CL intern reconcile failed", updateError.message);
-          }
-        }
-        continue;
-      }
     }
 
     let previousYearLedgerBalance: number | null = null;
@@ -522,15 +536,27 @@ export async function resolveMonthlyAccrualOpeningAllocation(
     leaveEligibilityBand,
   });
 
-  if (leaveEligibilityBand === "cl_only" && code === "CL") {
-    const entitlement = resolveInternProbationClEntitlement({
-      joiningDate,
-      employmentStatus: "active",
-      leaveEligibilityBand,
-      asOfDate,
-    });
+  if (code === "CL") {
+    const entitlement =
+      leaveEligibilityBand === "cl_only"
+        ? resolveInternProbationClEntitlement({
+            joiningDate,
+            employmentStatus: "active",
+            leaveEligibilityBand,
+            asOfDate,
+          })
+        : null;
+    const monthlyEntitlement =
+      entitlement?.monthlyEntitlement ??
+      (countMonthlyAccrualCredits({
+        joiningDate: accrualStartDate,
+        balanceYear,
+        asOfDate,
+      }) > 0
+        ? MONTHLY_ACCRUAL_DAYS_PER_MONTH
+        : 0);
     return {
-      allocatedDays: entitlement?.monthlyEntitlement ?? 0,
+      allocatedDays: monthlyEntitlement,
       accruedThroughMonth: currentMonthStart,
     };
   }

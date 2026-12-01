@@ -123,6 +123,43 @@ describe("buildLeaveApplySummary", () => {
     assert.equal(preview.summary.remainingBalance, 1);
   });
 
+  it("uses remaining monthly CL then LOP when probation year-to-date CL is already at the old cap", () => {
+    const preview = previewLeaveApplication({
+      context: baseContext({
+        employee: {
+          employeeId: "hema-1",
+          joiningDate: "2026-06-01",
+          employmentStatus: "probation",
+          gender: "female",
+          usedAndPendingByType: { CL: 3 },
+          leaveEligibilityBand: "cl_only",
+        },
+        probation: { onProbation: true, month: 3, endsOn: "2026-09-01" },
+        balances: [clBalance(1)],
+      }),
+      leaveTypeId: "cl",
+      startDate: "2026-12-03",
+      endDate: "2026-12-04",
+      isHalfDay: false,
+      enforceSelfServiceLimits: true,
+    });
+
+    assert.ok(preview);
+    assert.equal(preview.summary.requestedLeaveDays, 2);
+    assert.equal(preview.summary.paidLeaveDays, 1);
+    assert.equal(preview.summary.lopDays, 1);
+    assert.equal(preview.summary.remainingBalance, 0);
+    assert.equal(preview.available, 1);
+    assert.equal(
+      preview.issues.some((issue) => issue.code === "balance_exhausted"),
+      false,
+    );
+    assert.equal(
+      preview.issues.some((issue) => issue.code === "balance"),
+      true,
+    );
+  });
+
   it("reports zero eligible days for a weekly off selection", () => {
     const preview = previewLeaveApplication({
       context: baseContext({

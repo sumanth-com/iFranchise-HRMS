@@ -68,6 +68,7 @@ export function resolveInternProbationClEntitlement(input: {
 
 export function resolvePolicyAdjustedClBalance(input: {
   joiningDate: string | null | undefined;
+  fullTimeEffectiveDate?: string | null;
   employmentStatus: string;
   leaveEligibilityBand: LeaveEligibilityBand;
   asOfDate: string;
@@ -81,18 +82,23 @@ export function resolvePolicyAdjustedClBalance(input: {
   monthTotalDays: number;
 } | null {
   const entitlement = resolveInternProbationClEntitlement(input);
-  if (!entitlement) return null;
+  const accrualStart =
+    input.leaveEligibilityBand === "full_time_confirmed"
+      ? input.fullTimeEffectiveDate || input.joiningDate
+      : input.joiningDate;
+  const serviceMonth = resolveEmploymentServiceMonth(accrualStart, input.asOfDate);
+  const monthlyEntitlement = entitlement?.monthlyEntitlement ?? (serviceMonth ? 1 : 0);
 
   const monthUsed = roundLeaveDays(Math.max(0, input.monthUsedDays));
   const monthPending = roundLeaveDays(Math.max(0, input.monthPendingDays));
   const monthlyAvailable = roundLeaveDays(
-    Math.max(0, entitlement.monthlyEntitlement - monthUsed - monthPending),
+    Math.max(0, monthlyEntitlement - monthUsed - monthPending),
   );
 
   return {
-    allocatedDays: entitlement.monthlyEntitlement,
+    allocatedDays: monthlyEntitlement,
     balanceDays: monthlyAvailable,
-    monthTotalDays: entitlement.monthlyEntitlement,
+    monthTotalDays: monthlyEntitlement,
   };
 }
 
@@ -126,6 +132,7 @@ export function applyLeavePolicyToBalanceSnapshot(
   snapshot: LeaveEmployeeBalanceSnapshot,
   input: {
     joiningDate: string | null | undefined;
+    fullTimeEffectiveDate?: string | null;
     employmentStatus: string;
     leaveEligibilityBand: LeaveEligibilityBand;
     asOfDate: string;
@@ -140,6 +147,7 @@ export function applyLeavePolicyToBalanceSnapshot(
 
   const adjusted = resolvePolicyAdjustedClBalance({
     joiningDate: input.joiningDate,
+    fullTimeEffectiveDate: input.fullTimeEffectiveDate,
     employmentStatus: input.employmentStatus,
     leaveEligibilityBand: input.leaveEligibilityBand,
     asOfDate: input.asOfDate,
@@ -164,6 +172,7 @@ export function resolvePolicyAvailableLeaveBalance(input: {
   leaveTypeCode: string;
   ledgerBalance: number | null;
   joiningDate: string | null | undefined;
+  fullTimeEffectiveDate?: string | null;
   employmentStatus: string;
   leaveEligibilityBand: LeaveEligibilityBand;
   asOfDate: string;
@@ -182,6 +191,7 @@ export function resolvePolicyAvailableLeaveBalance(input: {
 
   const adjusted = resolvePolicyAdjustedClBalance({
     joiningDate: input.joiningDate,
+    fullTimeEffectiveDate: input.fullTimeEffectiveDate,
     employmentStatus: input.employmentStatus,
     leaveEligibilityBand: input.leaveEligibilityBand,
     asOfDate: input.asOfDate,

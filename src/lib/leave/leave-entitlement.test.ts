@@ -51,17 +51,17 @@ describe("leave entitlement — intern / probation", () => {
     assert.equal(adjusted?.balanceDays, 1);
   });
 
-  it("does not adjust full-time confirmed CL balances", () => {
+  it("resets full-time confirmed CL to the current month after prior-month usage", () => {
     const snapshot = applyLeavePolicyToBalanceSnapshot(
       {
         leaveTypeCode: "CL",
         leaveTypeName: "Casual Leave",
-        allocatedDays: 9,
+        allocatedDays: 1,
         usedDays: 2,
         pendingDays: 0,
-        balanceDays: 7,
-        monthUsedDays: 1,
-        monthTotalDays: 9,
+        balanceDays: 1,
+        monthUsedDays: 0,
+        monthTotalDays: 1,
         yearTakenDays: 2,
       },
       {
@@ -71,8 +71,8 @@ describe("leave entitlement — intern / probation", () => {
         asOfDate: "2026-09-04",
       },
     );
-    assert.equal(snapshot.balanceDays, 7);
-    assert.equal(snapshot.allocatedDays, 9);
+    assert.equal(snapshot.balanceDays, 1);
+    assert.equal(snapshot.allocatedDays, 1);
   });
 
   it("overrides inflated ledger CL for intern employees", () => {

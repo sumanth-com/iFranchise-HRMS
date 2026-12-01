@@ -41,6 +41,7 @@ export const DEFAULT_LEAVE_PROBATION_RULES: LeaveProbationRules = {
 export type LeaveEmployeePolicyState = {
   employeeId: string;
   joiningDate: string | null;
+  fullTimeEffectiveDate?: string | null;
   employmentStatus: string;
   gender: string | null;
   usedAndPendingByType: Record<string, number>;

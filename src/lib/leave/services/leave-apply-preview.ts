@@ -3,7 +3,6 @@ import { calculateLeaveDuration } from "@/lib/leave/services/leave-calendar-engi
 import {
   allocateLeaveDaysByBalance,
   buildLeavePreviewMessages,
-  CASUAL_LEAVE_CODE,
   isBlockingLeaveIssue,
   PERIOD_LEAVE_CODE,
   splitLeaveDaysByBalance,
@@ -110,30 +109,21 @@ export function previewLeaveApplication(input: {
   );
   const probationCaps = input.context.probationRules;
   const ledgerAvailable = balance?.balanceDays ?? (leaveType.isPaid ? 0 : null);
+  // Casual Leave uses the current month's balance card for every eligible
+  // employee. Do not re-apply the old yearly probation CL cap here.
   const available =
-    leaveType.code === CASUAL_LEAVE_CODE &&
+    leaveType.code === PERIOD_LEAVE_CODE &&
     input.context.probation.onProbation &&
     ledgerAvailable != null
       ? Math.min(
           Math.max(0, ledgerAvailable),
           Math.max(
             0,
-            probationCaps.casualLeaveCap -
-              (input.context.employee.usedAndPendingByType[CASUAL_LEAVE_CODE] ?? 0),
+            probationCaps.periodLeaveCap -
+              (input.context.employee.usedAndPendingByType[PERIOD_LEAVE_CODE] ?? 0),
           ),
         )
-      : leaveType.code === PERIOD_LEAVE_CODE &&
-          input.context.probation.onProbation &&
-          ledgerAvailable != null
-        ? Math.min(
-            Math.max(0, ledgerAvailable),
-            Math.max(
-              0,
-              probationCaps.periodLeaveCap -
-                (input.context.employee.usedAndPendingByType[PERIOD_LEAVE_CODE] ?? 0),
-            ),
-          )
-        : ledgerAvailable;
+      : ledgerAvailable;
   const provisionalSplit = isOptionalHolidayCode(leaveType.code)
     ? { paidDays: duration.totalLeaveDays, lopDays: 0 }
     : splitLeaveDaysByBalance({

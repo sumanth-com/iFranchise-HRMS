@@ -1446,6 +1446,7 @@ export async function getEmployeeLeaveBalanceSnapshot(
   const policyAdjusted = snapshots.map((row) =>
     applyLeavePolicyToBalanceSnapshot(row, {
       joiningDate: employeeJoiningDate,
+      fullTimeEffectiveDate,
       employmentStatus: employeeEmploymentStatus,
       leaveEligibilityBand,
       asOfDate,
