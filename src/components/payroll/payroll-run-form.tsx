@@ -79,6 +79,16 @@ type EmployeeTableRow = {
   adjustments?: HrPayrollAdjustments;
 };
 
+function employerCostFromBreakdown(breakdown: PayrollBreakdown): number {
+  if (Array.isArray(breakdown.employerContributions)) {
+    return breakdown.employerContributions
+      .filter((line) => ["employer_pf", "employer_edli", "employer_pf_admin"].includes(line.code))
+      .reduce((sum, line) => sum + line.amount, 0);
+  }
+  // Historical breakdowns do not contain an employer-cost snapshot.
+  return 0;
+}
+
 const monthItems = getMonthSelectItems();
 const yearItems = getYearSelectItems();
 
@@ -409,6 +419,10 @@ export function PayrollRunForm({
       ),
     [tableRows],
   );
+  const totalEmployerContributions = useMemo(
+    () => tableRows.reduce((sum, row) => sum + employerCostFromBreakdown(row.breakdown), 0),
+    [tableRows],
+  );
 
   const editDialogTarget = useMemo(() => {
     if (!editTarget?.payrollItemId) return null;
@@ -548,6 +562,7 @@ export function PayrollRunForm({
             totalGross={payrollSummary.totalGross}
             totalDeductions={payrollSummary.totalDeductions}
             totalFinalPayable={payrollSummary.totalFinalPayable}
+            totalEmployerContributions={totalEmployerContributions}
           />
 
           <EmployeePayrollTable
@@ -586,6 +601,7 @@ export function PayrollRunForm({
             totalGross={payrollSummary.totalGross}
             totalDeductions={payrollSummary.totalDeductions}
             totalFinalPayable={payrollSummary.totalFinalPayable}
+            totalEmployerContributions={totalEmployerContributions}
           />
 
           <EmployeePayrollTable
@@ -738,14 +754,22 @@ function PayrollTotals({
   totalGross,
   totalDeductions,
   totalFinalPayable,
+  totalEmployerContributions,
 }: {
   employeeCount: number;
   totalGross: number;
   totalDeductions: number;
   totalFinalPayable: number;
+  totalEmployerContributions: number;
 }) {
   return (
-    <div className="grid w-full grid-cols-4 gap-3">
+    <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="rounded-lg border border-input bg-white px-3 py-2 dark:border-border dark:bg-card">
+        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          Employer Contributions
+        </p>
+        <p className="mt-0.5 text-sm font-semibold tabular-nums">{formatCurrency(totalEmployerContributions)}</p>
+      </div>
       <div className="rounded-lg border border-input bg-white px-3 py-2 dark:border-border dark:bg-card">
         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           Employees
@@ -833,13 +857,14 @@ function EmployeePayrollTable({
           <col className="w-[14%]" />
           <col className="w-[11%]" />
           <col className="w-[8%]" />
-          <col className="w-[6%]" />
-          <col className="w-[11%]" />
-          <col className="w-[11%]" />
-          <col className="w-[12%]" />
-          <col className="w-[9%]" />
+          <col className="w-[5%]" />
           <col className="w-[10%]" />
+          <col className="w-[10%]" />
+          <col className="w-[12%]" />
+          <col className="w-[10%]" />
+          <col className="w-[7%]" />
           <col className="w-[8%]" />
+          <col className="w-[6%]" />
         </colgroup>
         <thead className="sticky top-0 z-30 bg-blue-600 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_1px_0_rgba(255,255,255,0.12)]">
           <tr>
@@ -850,6 +875,7 @@ function EmployeePayrollTable({
             <th className={cn(headCell, "text-center")}>Monthly Salary</th>
             <th className={cn(headCell, "text-center")}>Gross Earnings</th>
             <th className={cn(headCell, "text-center")}>PT / Deductions</th>
+            <th className={cn(headCell, "text-center")}>Employer Cost</th>
             <th className={cn(headCell, "text-center")}>Reimbursement</th>
             <th className={cn(headCell, "text-center")}>Final Payable</th>
             <th className={cn(headCell, "text-center")}>Actions</th>
@@ -887,6 +913,7 @@ function EmployeePayrollTable({
               <td className={moneyCell}>{formatCurrency(row.monthlySalary)}</td>
               <td className={moneyCell}>{formatCurrency(row.attendanceEarnings)}</td>
               <td className={moneyCell}>{formatCurrency(row.deductions)}</td>
+              <td className={moneyCell}>{formatCurrency(employerCostFromBreakdown(row.breakdown))}</td>
               <td className={moneyCell}>{formatOptionalPayrollAmount(row.reimbursement)}</td>
               <td className={cn(moneyCell, "font-medium")}>{formatCurrency(row.finalPayable)}</td>
               <td

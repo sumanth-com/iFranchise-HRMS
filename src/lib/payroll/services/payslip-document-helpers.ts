@@ -39,6 +39,7 @@ export function buildEmployerContributions(
   components: Record<string, unknown> | null | undefined,
   breakdown: PayrollBreakdown,
 ): PayrollBreakdownLine[] {
+  if (breakdown.employerContributions) return breakdown.employerContributions;
   const num = (key: string) => Number(components?.[key] ?? 0) || 0;
   const employeePf =
     breakdown.deductions.find((line) => line.code === "pf")?.amount ?? num("pf");

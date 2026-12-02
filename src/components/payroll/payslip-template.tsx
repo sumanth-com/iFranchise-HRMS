@@ -330,6 +330,26 @@ export function PayslipTemplate({
           </div>
         </section>
 
+        {payslip.payrollMonth >= "2026-11" && payslip.employerContributions.length > 0 ? (
+          <section>
+            <h2 className="mb-3 text-sm font-bold" style={{ color: PAYSLIP_DESIGN.sectionTitle }}>
+              Employer contributions (company paid; not deducted from net pay)
+            </h2>
+            <div className="overflow-hidden rounded-lg border border-slate-200">
+              {payslip.employerContributions.map((line) => (
+                <div key={line.code} className="flex items-center justify-between gap-4 border-b border-slate-100 px-3 py-2 text-sm last:border-b-0">
+                  <span className="font-medium text-slate-700">{line.label}</span>
+                  <span className="tabular-nums text-slate-900">{formatAmountIndian(line.amount)}</span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-4 bg-slate-50 px-3 py-2.5 text-sm font-bold">
+                <span>Total employer contributions</span>
+                <span className="tabular-nums">{formatAmountIndian(payslip.employerContributionTotal)}</span>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         <section
           className="relative overflow-hidden rounded-2xl px-5 py-4 text-white sm:px-6 sm:py-5"
           style={{ background: payslipPurpleGradientCss(115) }}

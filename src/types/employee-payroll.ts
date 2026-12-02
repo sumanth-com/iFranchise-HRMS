@@ -75,6 +75,7 @@ export type EmployeePayrollDisplaySummary = {
   grossSalary: number;
   totalDeductions: number;
   netSalary: number;
+  employerContributions: PayrollBreakdownLine[];
   periodMonth: string | null;
   usingStructure: boolean;
   extrasIncluded: boolean;

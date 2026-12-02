@@ -184,6 +184,7 @@ export function PayrollEmployeeBreakdownDialog({
   const deductions = (employee?.breakdown.deductions ?? []).filter(
     (line) => Number(line.amount) > 0,
   );
+  const employerContributions = employee?.breakdown.employerContributions ?? [];
   const systemEarnings = earnings.filter((line) => !isHrAdjustmentLine(line.code));
   const systemDeductions = deductions.filter((line) => !isHrAdjustmentLine(line.code));
 
@@ -325,6 +326,14 @@ export function PayrollEmployeeBreakdownDialog({
                   emptyLabel="No deductions"
                 />
               </div>
+
+              {employerContributions.length > 0 ? (
+                <LineItemsSection
+                  title="Employer contributions (company paid)"
+                  lines={employerContributions}
+                  emptyLabel="No employer contributions"
+                />
+              ) : null}
 
               <section className="mt-auto rounded-lg border bg-muted/20 px-3 py-2.5">
                 <PayrollNetLine

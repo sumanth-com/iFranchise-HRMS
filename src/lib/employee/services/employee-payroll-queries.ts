@@ -162,6 +162,7 @@ function buildPublishedPayslipDisplaySummary(
     grossSalary: totals.grossEarnings,
     totalDeductions: totals.totalDeductions,
     netSalary: totals.netPay,
+    employerContributions: latest.employerContributions,
     periodMonth: latest.payrollMonth.slice(0, 7),
     usingStructure: false,
     extrasIncluded: totals.earnings.some((line) =>
@@ -808,6 +809,7 @@ export const getEmployeePayrollData = cache(async function getEmployeePayrollDat
         grossSalary: 0,
         totalDeductions: 0,
         netSalary: 0,
+        employerContributions: [],
         periodMonth: null,
         usingStructure: false,
         extrasIncluded: false,

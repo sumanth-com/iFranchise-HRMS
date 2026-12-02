@@ -5320,10 +5320,10 @@ export async function getPayslipById(
   const statutory = parseStatutoryIds(components);
 
   const employerContributions = buildEmployerContributions(components, breakdown);
-  const employerContributionTotal = employerContributions.reduce(
-    (sum, line) => sum + line.amount,
-    0,
-  );
+  const employerContributionTotal = employerContributions
+    .filter((line) => !Array.isArray(breakdown.employerContributions) ||
+      ["employer_pf", "employer_edli", "employer_pf_admin"].includes(line.code))
+    .reduce((sum, line) => sum + line.amount, 0);
 
   const leaveBalances: PayslipDetail["leaveBalances"] = {
     casual: { usedInMonth: 0, balance: 0 },

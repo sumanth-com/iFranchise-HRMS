@@ -50,6 +50,7 @@ export const EMPTY_TEAM_SELF_PAYROLL: EmployeePayrollData = {
     grossSalary: 0,
     totalDeductions: 0,
     netSalary: 0,
+    employerContributions: [],
     periodMonth: null,
     usingStructure: true,
     extrasIncluded: false,

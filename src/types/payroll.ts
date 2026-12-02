@@ -69,6 +69,8 @@ export type HrPayrollAdjustments = {
 export type PayrollBreakdown = {
   earnings: PayrollBreakdownLine[];
   deductions: PayrollBreakdownLine[];
+  /** Company-paid statutory costs, never included in employee deductions/net pay. */
+  employerContributions?: PayrollBreakdownLine[];
   attendance: {
     workingDays: number;
     presentDays: number;
@@ -474,6 +476,18 @@ export type SalaryComponents = {
   professionalTax?: number;
   incomeTax?: number;
   other?: number;
+  /** Per-employee EPF enrollment/eligibility captured in the approved salary structure. */
+  pfEligible?: boolean;
+  /** Confirmed monthly PF basic wage, independent of gross salary. */
+  pfBasicWage?: number;
+  /** Confirmed monthly dearness allowance included in PF wages. */
+  pfDaWage?: number;
+  /** HR confirmation that the PF basic + DA inputs match the approved structure. */
+  pfWagesConfirmed?: boolean;
+  /** Form 11 / prior EPF membership status captured by payroll admin. */
+  pfPreviouslyMember?: boolean;
+  /** Whether employer share is eligible for EPS allocation. */
+  epsMember?: boolean;
 };
 
 export type SalaryStructureListResult = {

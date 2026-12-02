@@ -19,6 +19,8 @@ import {
 } from "@/lib/payroll/payroll-period";
 import {
   buildStandardEarningsLines,
+  PF_WAGE_CEILING_FROM_NOV_2026,
+  PF_WAGE_CEILING_BEFORE_NOV_2026,
   resolveSalaryBreakdownFromStructure,
 } from "@/lib/payroll/salary-structure-breakdown";
 import { formatCurrency, roundCurrency } from "@/lib/payroll/services/payroll-utils";
@@ -270,6 +272,14 @@ function parseComponents(raw: Record<string, unknown> | null): SalaryComponents 
     professionalTax: num(raw.professionalTax as number),
     incomeTax: num(raw.incomeTax as number),
     other: num(raw.other as number),
+    pfEligible: typeof raw.pfEligible === "boolean" ? raw.pfEligible : undefined,
+    pfBasicWage: typeof raw.pfBasicWage === "number" ? num(raw.pfBasicWage) : undefined,
+    pfDaWage: typeof raw.pfDaWage === "number" ? num(raw.pfDaWage) : undefined,
+    pfWagesConfirmed:
+      typeof raw.pfWagesConfirmed === "boolean" ? raw.pfWagesConfirmed : undefined,
+    pfPreviouslyMember:
+      typeof raw.pfPreviouslyMember === "boolean" ? raw.pfPreviouslyMember : undefined,
+    epsMember: typeof raw.epsMember === "boolean" ? raw.epsMember : undefined,
   };
 }
 
@@ -809,7 +819,22 @@ export function calculateEmployeePayroll(
   const salaryGross = roundCurrency(basic + hra + lta + specialAllowance);
 
   const statutory = input.settings?.salaryComponents;
-  const pf = statutory?.pf === false ? 0 : (components.pf ?? 0);
+  const pfEffective = `${year}-${String(month).padStart(2, "0")}` >= "2026-11";
+  const pfCeiling = pfEffective
+    ? PF_WAGE_CEILING_FROM_NOV_2026
+    : PF_WAGE_CEILING_BEFORE_NOV_2026;
+  const legacyPfConfigured = (components.pf ?? 0) > 0;
+  const pfPreviouslyMember = components.pfPreviouslyMember ?? legacyPfConfigured;
+  const pfConfigured = components.pfEligible ?? legacyPfConfigured;
+  const pfStatutoryEnabled = statutory?.pf !== false;
+  const pfBasicWage = Math.max(0, components.pfBasicWage ?? num(salaryStructure.basic_salary));
+  const pfDaWage = Math.max(0, components.pfDaWage ?? 0);
+  const monthlyPfWages = roundCurrency(pfBasicWage + pfDaWage);
+  const pfEligible =
+    pfStatutoryEnabled && pfConfigured && (pfPreviouslyMember || monthlyPfWages <= pfCeiling);
+  const pf = !pfEffective
+    ? (pfStatutoryEnabled ? (components.pf ?? 0) : 0)
+    : 0;
   const esi = statutory?.esi === false ? 0 : (components.esi ?? 0);
   const professionalTax =
     statutory?.professionalTax === false
@@ -894,6 +919,36 @@ export function calculateEmployeePayroll(
   const proratedHra = proratePayrollComponentAmount(hra, prorateFactor);
   const proratedLta = proratePayrollComponentAmount(lta, prorateFactor);
   const proratedSpecial = proratePayrollComponentAmount(specialAllowance, prorateFactor);
+  const proratedPfWages = midMonthBlend
+    ? salarySegments.reduce((sum, segment) => {
+        const segmentComponents = parseComponents(segment.structure.components);
+        const segmentBasic = Math.max(
+          0,
+          segmentComponents.pfBasicWage ?? num(segment.structure.basic_salary),
+        );
+        const segmentDa = Math.max(0, segmentComponents.pfDaWage ?? 0);
+        const paidDays = segment.paidDays ?? 0;
+        return sum + ((segmentBasic + segmentDa) / Math.max(1, workingDaysForRate)) * paidDays;
+      }, 0)
+    : monthlyPfWages * prorateFactor;
+  if (pfEffective && pfEligible && components.pfWagesConfirmed !== true) {
+    throw new Error(
+      "Confirm this employee’s monthly PF Basic + DA wages in the salary structure before calculating November 2026 or later payroll.",
+    );
+  }
+  const pfWages = pfEffective && pfEligible
+    ? Math.min(pfCeiling, Math.max(0, roundCurrency(proratedPfWages)))
+    : 0;
+  const employeePf = pfEffective ? Math.round(pfWages * 0.12) : pf;
+  const employerPfTotal = pfEffective ? Math.round(pfWages * 0.12) : 0;
+  const epsEligible = components.epsMember ?? false;
+  const epsWages = pfEffective && pfEligible && epsEligible
+    ? Math.min(pfCeiling, pfWages)
+    : 0;
+  const epsContribution = Math.round(epsWages * 0.0833);
+  const employerEpf = Math.max(0, employerPfTotal - epsContribution);
+  const edli = pfEffective && pfEligible ? Math.round(pfWages * 0.005) : 0;
+  const pfAdminCharge = pfEffective && pfEligible ? Math.round(pfWages * 0.005) : 0;
 
   const tds =
     adjustments.tdsOverride != null && Number.isFinite(adjustments.tdsOverride)
@@ -958,7 +1013,12 @@ export function calculateEmployeePayroll(
   }
 
   const deductions = [
-    { code: "pf", label: "Provident Fund (PF)", amount: pf, type: "deduction" as const },
+    {
+      code: "pf",
+      label: pfEffective ? "Employee PF (12%)" : "Provident Fund (PF)",
+      amount: employeePf,
+      type: "deduction" as const,
+    },
     { code: "esi", label: "Employee State Insurance (ESI)", amount: esi, type: "deduction" as const },
     {
       code: "pt",
@@ -980,7 +1040,7 @@ export function calculateEmployeePayroll(
     },
     {
       code: "lop",
-      label: "Loss of Pay (LOP)",
+      label: pfEffective ? "LOP (already reflected in gross earnings)" : "Loss of Pay (LOP)",
       amount: lopDeduction,
       type: "deduction" as const,
     },
@@ -1008,6 +1068,15 @@ export function calculateEmployeePayroll(
       .reduce((sum, line) => sum + line.amount, 0),
   );
   const netSalary = roundCurrency(grossSalary - totalDeductions);
+  const employerContributions: PayrollBreakdownLine[] = pfEffective
+    ? [
+        { code: "employer_pf", label: "Employer PF (12%)", amount: employerPfTotal, type: "earning" as const },
+        { code: "employer_epf", label: "Employer EPF", amount: employerEpf, type: "earning" as const },
+        { code: "employer_eps", label: "Employer EPS", amount: epsContribution, type: "earning" as const },
+        { code: "employer_edli", label: "EDLI", amount: edli, type: "earning" as const },
+        { code: "employer_pf_admin", label: "EPF administrative charges", amount: pfAdminCharge, type: "earning" as const },
+      ].filter((line) => line.amount > 0)
+    : [];
   const totalAllowances = roundCurrency(
     Math.max(0, proratedHra + proratedLta + proratedSpecial) + extraReimb + reimbFromClaims,
   );
@@ -1023,6 +1092,7 @@ export function calculateEmployeePayroll(
     breakdown: {
       earnings: earnings.filter((line) => line.amount > 0),
       deductions: deductions.filter((line) => line.amount > 0),
+      employerContributions,
       attendance: emptyAttendanceBreakdown(
         displayWorkingDays,
         attendance,
@@ -1042,14 +1112,27 @@ export function calculateEmployeePayroll(
         transportAllowance: lta,
         otherAllowances: 0,
         components: {
+          ...(salaryStructure.components ?? {}),
           specialAllowance,
           medical: 0,
-          pf,
+          pf: employeePf,
+          employeePf,
+          employerPf: employerPfTotal,
+          employer_epf: employerEpf,
+          employer_eps: epsContribution,
+          employer_edli: edli,
+          employer_pf_admin: pfAdminCharge,
+          pf_wages: pfWages,
+          pfPreviouslyMember,
+          pfEligible,
+          pfBasicWage,
+          pfDaWage,
+          pfWagesConfirmed: components.pfWagesConfirmed ?? false,
+          epsMember: epsEligible,
           esi,
           professionalTax,
           incomeTax: tds,
           other: otherDeduction,
-          ...(salaryStructure.components ?? {}),
         },
       },
       hrAdjustments: adjustments,

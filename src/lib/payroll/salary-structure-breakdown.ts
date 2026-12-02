@@ -15,7 +15,8 @@ export const STANDARD_EARNING_LABELS = {
   special: "Special Allowance",
 } as const;
 
-const PF_WAGE_CEILING = 15_000;
+export const PF_WAGE_CEILING_BEFORE_NOV_2026 = 15_000;
+export const PF_WAGE_CEILING_FROM_NOV_2026 = 25_000;
 const PF_EMPLOYEE_RATE = 0.12;
 const ESI_GROSS_CEILING = 21_000;
 const ESI_EMPLOYEE_RATE = 0.0075;
@@ -131,9 +132,16 @@ export function buildStandardEarningsLines(
   return lines.filter((line) => line.amount > 0);
 }
 
-export function statutoryPf(basicSalary: number): number {
+export function statutoryPf(basicSalary: number, payrollMonth?: string | number): number {
   if (!(basicSalary > 0)) return 0;
-  return roundCurrency(Math.min(basicSalary, PF_WAGE_CEILING) * PF_EMPLOYEE_RATE);
+  const nov2026OrLater =
+    typeof payrollMonth === "number"
+      ? payrollMonth >= 202611
+      : Boolean(payrollMonth && payrollMonth.slice(0, 7) >= "2026-11");
+  const ceiling = nov2026OrLater
+    ? PF_WAGE_CEILING_FROM_NOV_2026
+    : PF_WAGE_CEILING_BEFORE_NOV_2026;
+  return roundCurrency(Math.min(basicSalary, ceiling) * PF_EMPLOYEE_RATE);
 }
 
 export function statutoryEsi(monthlyGross: number): number {

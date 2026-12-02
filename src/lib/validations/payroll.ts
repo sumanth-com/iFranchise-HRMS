@@ -88,6 +88,12 @@ const salaryComponentSchema = z.object({
   professionalTax: nonNegativeAmount.default(0),
   incomeTax: nonNegativeAmount.default(0),
   other: nonNegativeAmount.default(0),
+  pfEligible: z.boolean().optional(),
+  pfBasicWage: nonNegativeAmount.optional(),
+  pfDaWage: nonNegativeAmount.optional(),
+  pfWagesConfirmed: z.boolean().optional(),
+  pfPreviouslyMember: z.boolean().optional(),
+  epsMember: z.boolean().optional(),
 });
 
 function roundMoney(value: number) {
@@ -105,6 +111,12 @@ function resolveSalaryComponents(
     professionalTax: components?.professionalTax ?? 0,
     incomeTax: components?.incomeTax ?? 0,
     other: components?.other ?? 0,
+    pfEligible: components?.pfEligible,
+    pfBasicWage: components?.pfBasicWage,
+    pfDaWage: components?.pfDaWage,
+    pfWagesConfirmed: components?.pfWagesConfirmed,
+    pfPreviouslyMember: components?.pfPreviouslyMember,
+    epsMember: components?.epsMember,
   };
 }
 
@@ -152,6 +164,16 @@ function settleSalaryTotals(data: {
       professionalTax,
       incomeTax,
       other: otherDeductions,
+      ...(components.pfEligible !== undefined ? { pfEligible: components.pfEligible } : {}),
+      ...(components.pfBasicWage !== undefined ? { pfBasicWage: components.pfBasicWage } : {}),
+      ...(components.pfDaWage !== undefined ? { pfDaWage: components.pfDaWage } : {}),
+      ...(components.pfWagesConfirmed !== undefined
+        ? { pfWagesConfirmed: components.pfWagesConfirmed }
+        : {}),
+      ...(components.pfPreviouslyMember !== undefined
+        ? { pfPreviouslyMember: components.pfPreviouslyMember }
+        : {}),
+      ...(components.epsMember !== undefined ? { epsMember: components.epsMember } : {}),
     },
   };
 }
