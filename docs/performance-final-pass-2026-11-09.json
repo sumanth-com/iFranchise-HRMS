@@ -1,0 +1,895 @@
+{
+  "date": "2026-11-09",
+  "project": "iFranchise-HRMS",
+  "status": "Safe performance fixes implemented and verified within read-only/fixture scope. Security query latency and an existing payroll concurrency race remain; not a full production-readiness sign-off.",
+  "scope": {
+    "real_testing": "Authenticated localhost read-only navigation, filters and opening/cancelling dialogs, using an isolated copy with remote business writes blocked.",
+    "controlled_testing": "Actual attendance and payroll service code with synthetic records and mocked Supabase transport; actual punch UI with synthetic callbacks.",
+    "protected": "No real attendance punches, payroll changes, approvals, submissions, schema changes or deployments. Existing UI, GPS policy, payroll math and write order preserved.",
+    "retracted_request": "The accidental authentication-layout request was cancelled. No authentication-page design changes were made.",
+    "approved_transport_changes": [
+      "Session activity POST endpoint, calling the existing authenticated function.",
+      "Notification bell POST endpoint, calling the existing authenticated function."
+    ],
+    "previous_pass": "Earlier changes remain in the working tree; see performance-audit-2026-11-09.json. This report distinguishes additional changes."
+  },
+  "measurement_limits": [
+    "Individual observational samples, not a controlled distribution or production SLA. Network latency varied materially.",
+    "Client route-paint is click to first route commit plus two animation frames; streamed nested content can finish later. Visible headings/content were checked separately.",
+    "Observed outbound counts are Node fetch calls attributed to a request, including auth, REST and storage. Middleware/Edge calls outside this tracing context are not counted. Some background work continues after the main response.",
+    "Local production mode means next build/next start on this machine against the configured remote backend, not the deployed production site.",
+    "Controlled timing fixtures add 20 ms per mock request. Do not combine their numbers with live GPS or claim a complete real check-in/check-out latency.",
+    "Initial Documents measurements were excluded because the audit guard incorrectly blocked a read-only storage-list POST. The guard was corrected before subsequent testing.",
+    "Old development tabs were closed after changing audit build mode; their stale Server Action identifiers were a test-environment transition artifact."
+  ],
+  "optimizations": [
+    {
+      "area": "Apply Leave dialog",
+      "root_cause": "Parent prefetch, child effect and development effect replay queued the same read three times.",
+      "change": "Share only the component-owned pending promise; remove it after success/failure. Preserve result handling and existing submission invalidation.",
+      "before": {
+        "actions": 3,
+        "observed_outbound_requests": 117,
+        "request_span_ms": 5235,
+        "trace_ids": [
+          "27234-11",
+          "27234-12",
+          "27234-15"
+        ]
+      },
+      "after": {
+        "actions": 1,
+        "observed_outbound_requests": 39,
+        "request_span_ms": 1709,
+        "trace_ids": [
+          "28291-5"
+        ]
+      },
+      "verification": "Live dialog data loaded, open/cancel worked; in-flight success/failure/retry/owner-isolation tests passed."
+    },
+    {
+      "area": "Team Leave Balance",
+      "root_cause": "A one-use skip flag was consumed by React development effect replay, causing a second fetch for unchanged filters.",
+      "change": "Track the exact filters last requested; mutation events and explicit retry still load fresh data.",
+      "before": {
+        "actions": 2,
+        "observed_outbound_requests": 28,
+        "request_span_ms": 2771,
+        "trace_ids": [
+          "28291-32",
+          "28291-33"
+        ]
+      },
+      "after": {
+        "actions": 1,
+        "observed_outbound_requests": 14,
+        "request_span_ms": 948,
+        "trace_ids": [
+          "28291-46"
+        ]
+      },
+      "verification": "Live tab return reused mounted rows without a new request; changed search fetched fresh data and clearing it restored rows."
+    },
+    {
+      "area": "Attendance page profile image",
+      "root_cause": "The shell profile and attendance card separately read the identical employee-profile image row.",
+      "change": "Request-scoped React cache keyed by client and employee; exact same query/filter/error result.",
+      "before": {
+        "observed_outbound_requests": 13,
+        "identical_image_reads": 2,
+        "warm_server_ms": 550
+      },
+      "after": {
+        "observed_outbound_requests": 12,
+        "identical_image_reads": 1,
+        "warm_server_ms": 547
+      },
+      "timing_caveat": "Different live samples; request reduction is established, not a statistically significant latency gain."
+    },
+    {
+      "area": "Required draft payroll refresh",
+      "root_cause": "Independent calendar/facts reads were serialized and employee metadata was queried again.",
+      "change": "Overlap independent read groups, reuse the employee metadata already read in the same call, preserve calendar-error precedence and the late item lifecycle guard. Calculation, item write, header update and awaited completion remain ordered.",
+      "fixture_latency_per_request_ms": 20,
+      "before": [
+        {
+          "scenario": "existing draft item",
+          "ms": 277,
+          "requests": 19,
+          "digest": "e93da098d6b740e3ffcc60598d3c6bd98e17cd3686b025598ddec223ba2bcc6e",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "employees",
+            "employee_reimbursements",
+            "leave_requests",
+            "holidays",
+            "payroll_items",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "new draft item",
+          "ms": 241,
+          "requests": 19,
+          "digest": "39b3996be5db3a63e3ac268b12c1bbc26a96cba51400a5af4e465b8f54e673e1",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "employees",
+            "employee_reimbursements",
+            "leave_requests",
+            "holidays",
+            "payroll_items",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "sent item",
+          "ms": 175,
+          "requests": 16,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "employees",
+            "employee_reimbursements",
+            "leave_requests",
+            "holidays",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "locked item",
+          "ms": 172,
+          "requests": 16,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "employees",
+            "employee_reimbursements",
+            "leave_requests",
+            "holidays",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "hidden employee",
+          "ms": 21,
+          "requests": 1,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees"
+          ]
+        },
+        {
+          "scenario": "no draft runs",
+          "ms": 42,
+          "requests": 2,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees",
+            "payrolls"
+          ]
+        },
+        {
+          "scenario": "settings read failure",
+          "ms": 64,
+          "requests": 3,
+          "digest": "c4539e6714eaf38a7c27d3967155b49e7bdfefcbabf8339510fdaf7a33c87c47",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings"
+          ]
+        },
+        {
+          "scenario": "item write failure",
+          "ms": 195,
+          "requests": 17,
+          "digest": "7b50e68d7c4ef57d0f03463dadc0706486289690ac05ed0a8937dcbd6c73ddd5",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "employees",
+            "employee_reimbursements",
+            "leave_requests",
+            "holidays",
+            "payroll_items"
+          ]
+        }
+      ],
+      "after": [
+        {
+          "scenario": "existing draft item",
+          "ms": 215,
+          "requests": 18,
+          "digest": "e93da098d6b740e3ffcc60598d3c6bd98e17cd3686b025598ddec223ba2bcc6e",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "leave_requests",
+            "holidays",
+            "employee_reimbursements",
+            "payroll_items",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "new draft item",
+          "ms": 193,
+          "requests": 18,
+          "digest": "39b3996be5db3a63e3ac268b12c1bbc26a96cba51400a5af4e465b8f54e673e1",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "leave_requests",
+            "holidays",
+            "employee_reimbursements",
+            "payroll_items",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "sent item",
+          "ms": 128,
+          "requests": 15,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "leave_requests",
+            "holidays",
+            "employee_reimbursements",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "locked item",
+          "ms": 131,
+          "requests": 15,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "leave_requests",
+            "holidays",
+            "employee_reimbursements",
+            "payroll_items"
+          ]
+        },
+        {
+          "scenario": "hidden employee",
+          "ms": 22,
+          "requests": 1,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees"
+          ]
+        },
+        {
+          "scenario": "no draft runs",
+          "ms": 42,
+          "requests": 2,
+          "digest": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
+          "reads": [
+            "employees",
+            "payrolls"
+          ]
+        },
+        {
+          "scenario": "settings read failure",
+          "ms": 64,
+          "requests": 3,
+          "digest": "c4539e6714eaf38a7c27d3967155b49e7bdfefcbabf8339510fdaf7a33c87c47",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings"
+          ]
+        },
+        {
+          "scenario": "item write failure",
+          "ms": 147,
+          "requests": 16,
+          "digest": "7b50e68d7c4ef57d0f03463dadc0706486289690ac05ed0a8937dcbd6c73ddd5",
+          "reads": [
+            "employees",
+            "payrolls",
+            "organization_settings",
+            "organization_settings",
+            "holidays",
+            "leave_types",
+            "holidays",
+            "salary_structures",
+            "attendance",
+            "employee_bonuses",
+            "employees",
+            "leave_requests",
+            "holidays",
+            "employee_reimbursements",
+            "payroll_items"
+          ]
+        }
+      ],
+      "verification": "Eight scenarios preserve exact baseline write/error digests. These are controlled fixture timings, not live payroll execution."
+    },
+    {
+      "area": "Session activity update",
+      "root_cause": "Writing the activity cookie through a Server Action invalidated the router cache and rendered the current page again.",
+      "change": "Approved same-origin POST endpoint invokes the exact existing authenticated helper. Five-minute throttle, two-hour idle timeout and cookie protections unchanged.",
+      "before": {
+        "trace_id": "30325-28",
+        "server_ms": 5052,
+        "observed_outbound_requests": 14,
+        "status": 200
+      },
+      "after": {
+        "trace_id": "31689-6",
+        "server_ms": 293,
+        "observed_outbound_requests": 0,
+        "status": 204
+      },
+      "before_cache_invalidation_header": "[[],0,1]",
+      "after_status": 204,
+      "after_page_data": "Empty response; no RSC reload or action-revalidation header. A subsequent sample was 102 ms.",
+      "verification": "Live authenticated endpoint and origin/error fixtures."
+    },
+    {
+      "area": "Notification polling",
+      "root_cause": "A notification poll also ran as a Server Action; a middleware cookie refresh caused an unrelated Documents RSC render and cleared module caches.",
+      "change": "Approved same-origin POST endpoint calls the existing notification action; the 90-second interval, sound behavior, payload, auth and caller success/error handling are unchanged.",
+      "before": {
+        "trace_id": "31689-34",
+        "server_ms": 1359,
+        "observed_outbound_requests": 24,
+        "status": 200
+      },
+      "before_cache_invalidation_header": "[[],0,1]",
+      "after": {
+        "first_open": {
+          "trace_id": "33458-4",
+          "server_ms": 1282,
+          "observed_outbound_requests": 8,
+          "status": 200,
+          "action_revalidation_header": null,
+          "activity_cookie_written": false
+        },
+        "scheduled_poll": {
+          "trace_id": "33458-8",
+          "server_ms": 821,
+          "observed_outbound_requests": 8,
+          "status": 200,
+          "action_revalidation_header": null,
+          "activity_cookie_written": false
+        },
+        "response_transfer_bytes": 688,
+        "page_rerenders_from_poll": 0,
+        "note": "The observed post-change poll samples did not coincide with an activity-cookie write. The endpoint returns JSON rather than an action/RSC response; the expired-cookie case is inferred from that transport contract, not claimed as a measured expired-cookie sample.",
+        "final_clean_build": {
+          "trace_id": "34676-4",
+          "server_ms": 484,
+          "observed_outbound_requests": 8,
+          "status": 200,
+          "action_revalidation_header": null,
+          "activity_cookie_written": false
+        }
+      },
+      "verification": "Live notification dropdown returned the real unread item; scheduled poll used eight backend calls, no page action. Invalid-origin and failure-payload tests pass. Delayed-result tests prevent an older poll undoing a newer response or read-state change; owners remain isolated."
+    },
+    {
+      "area": "Pointer prefetch",
+      "root_cause": "Passing over sidebar links prefetched an unrelated System Overview route while Security was loading, adding 23 competing backend reads.",
+      "change": "120 ms hover intent, cancel on leave/unmount, retain immediate press handling; global handler defers to AppNavLink.",
+      "before": {
+        "unrelated_overview_outbound_requests": 23
+      },
+      "after": {
+        "unrelated_overview_requests_in_repeated_notifications_to_security_navigation": 0
+      },
+      "verification": "Controlled hover/press/cleanup tests and live trace. Existing explicit Organization tab prefetch is unchanged."
+    }
+  ],
+  "local_dev_vs_local_production_server_samples": [
+    {
+      "module": "Dashboard",
+      "dev": {
+        "trace_id": "27234-1",
+        "server_ms": 7329,
+        "observed_outbound_requests": 39,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-1",
+        "server_ms": 2547,
+        "observed_outbound_requests": 39,
+        "status": 200
+      },
+      "note": "First dev access included approximately four seconds of route compilation."
+    },
+    {
+      "module": "Employees",
+      "dev": {
+        "trace_id": "27234-2",
+        "server_ms": 2138,
+        "observed_outbound_requests": 11,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-5",
+        "server_ms": 1118,
+        "observed_outbound_requests": 11,
+        "status": 200
+      },
+      "note": "Directory photo loading is a separate seven-call action."
+    },
+    {
+      "module": "Attendance",
+      "dev": {
+        "trace_id": "27234-4",
+        "server_ms": 1284,
+        "observed_outbound_requests": 13,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-9",
+        "server_ms": 1028,
+        "observed_outbound_requests": 12,
+        "status": 200
+      }
+    },
+    {
+      "module": "Payroll",
+      "dev": {
+        "trace_id": "27234-6",
+        "server_ms": 1334,
+        "observed_outbound_requests": 14,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-10",
+        "server_ms": 618,
+        "observed_outbound_requests": 14,
+        "status": 200
+      }
+    },
+    {
+      "module": "Leave",
+      "dev": {
+        "trace_id": "27234-7",
+        "server_ms": 2039,
+        "observed_outbound_requests": 35,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-13",
+        "server_ms": 1414,
+        "observed_outbound_requests": 35,
+        "status": 200
+      }
+    },
+    {
+      "module": "Documents",
+      "production": {
+        "trace_id": "31689-14",
+        "server_ms": 565,
+        "observed_outbound_requests": 16,
+        "status": 200
+      },
+      "note": "Initial dev baseline excluded due to guard configuration; no comparable valid dev sample."
+    },
+    {
+      "module": "Organization profile",
+      "dev": {
+        "trace_id": "27234-18",
+        "server_ms": 1889,
+        "observed_outbound_requests": 9,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-15",
+        "server_ms": 524,
+        "observed_outbound_requests": 9,
+        "status": 200
+      }
+    },
+    {
+      "module": "Settings",
+      "dev": {
+        "trace_id": "28291-6",
+        "server_ms": 1381,
+        "observed_outbound_requests": 9,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-20",
+        "server_ms": 583,
+        "observed_outbound_requests": 9,
+        "status": 200
+      }
+    },
+    {
+      "module": "Notifications",
+      "dev": {
+        "trace_id": "28291-10",
+        "server_ms": 1746,
+        "observed_outbound_requests": 7,
+        "status": 200
+      },
+      "production": {
+        "trace_id": "31689-21",
+        "server_ms": 460,
+        "observed_outbound_requests": 7,
+        "status": 200
+      }
+    },
+    {
+      "module": "Security",
+      "production": {
+        "trace_id": "31689-22",
+        "server_ms": 4996,
+        "observed_outbound_requests": 14,
+        "status": 200
+      },
+      "note": "4.05-4.53 seconds in parallel audit-log GETs; not compilation or React CPU."
+    },
+    {
+      "module": "Team Attendance",
+      "dev": {
+        "trace_id": "28291-27",
+        "server_ms": 1742,
+        "observed_outbound_requests": 15,
+        "status": 200
+      }
+    },
+    {
+      "module": "Team Leave",
+      "dev": {
+        "trace_id": "28291-29",
+        "server_ms": 3156,
+        "observed_outbound_requests": 28,
+        "status": 200
+      },
+      "note": "Automatic approval-routing writes blocked by audit guard."
+    },
+    {
+      "module": "Company Payroll",
+      "dev": {
+        "trace_id": "28291-36",
+        "server_ms": 2995,
+        "observed_outbound_requests": 22,
+        "status": 200
+      }
+    },
+    {
+      "module": "Salary Structures",
+      "dev": {
+        "trace_id": "28291-39",
+        "server_ms": 1528,
+        "observed_outbound_requests": 13,
+        "status": 200
+      }
+    },
+    {
+      "module": "Executive Approvals",
+      "dev": {
+        "trace_id": "28291-60",
+        "server_ms": 2252,
+        "observed_outbound_requests": 16,
+        "status": 200
+      },
+      "note": "Automatic synchronization writes blocked."
+    },
+    {
+      "module": "Regularization",
+      "dev": {
+        "trace_id": "28291-62",
+        "server_ms": 3551,
+        "observed_outbound_requests": 9,
+        "status": 200
+      }
+    }
+  ],
+  "client_measurements": {
+    "production_first_navigation_ms": {
+      "Employees": 1159,
+      "Attendance": 1094,
+      "Payroll": 658,
+      "Leave": 1461,
+      "Documents": 595,
+      "Organization": 561,
+      "Settings": 617,
+      "Notifications": 495
+    },
+    "cached_loop_ms_before_notification_transport_fix": {
+      "Payroll": 44,
+      "Leave": 44,
+      "Documents": 45
+    },
+    "cached_loop_requests": "These three immediate switches generated zero new page-data requests. Attendance had a cache miss; a later notification poll invalidated cached routes. Do not claim universal instant navigation.",
+    "development_react_profiler": {
+      "commits": 148,
+      "max_commit_ms": 43.1,
+      "p95_commit_ms": 24.2,
+      "observed_long_tasks": [
+        53
+      ]
+    },
+    "production_profile_limitation": "Standard React production build does not expose the same profiler timings; no claim of a complete JavaScript CPU trace.",
+    "loading_boundaries": "No loaders or skeletons were removed. Server data waits still gate cold routes; streaming/route boundaries remain unchanged.",
+    "development": "Turbopack remains enabled from the prior pass. No excessive recurring HMR was demonstrated outside source edits and audit rebuilds. Cold compilation is distinct from warm requests; no speculative bundle architecture change made.",
+    "cached_loop_after_scheduled_notification_poll_ms": {
+      "Leave": 39,
+      "Documents": 45,
+      "Attendance": 45,
+      "Payroll": 45
+    },
+    "cached_loop_after_scheduled_notification_poll_requests": 0,
+    "cache_conclusion": "Previously loaded routes reuse the existing router cache. The measured loop stayed cached after the scheduled endpoint poll. Fresh data, intentional invalidations, permission/session changes and cache expiry can still require loading; no longer cache lifetime was introduced.",
+    "bundle_kb_clean_build": {
+      "shared_first_load": 103,
+      "attendance_first_load": 231,
+      "payroll_first_load": 272,
+      "leave_first_load": 275,
+      "employees_first_load": 217,
+      "employee_detail_first_load": 411,
+      "security_first_load": 118
+    }
+  },
+  "attendance_workflow": {
+    "real_punches_submitted": 0,
+    "browser_permission_gps": {
+      "browser": "Chrome controlled GPS-only page; no HRMS attendance call",
+      "permission_state_observed": "prompt, including after the user reported granting permission in Chrome",
+      "permission_query_ms": [
+        14,
+        12
+      ],
+      "capture_ms": [
+        98004,
+        98004
+      ],
+      "outcome": "timeout; no valid fix",
+      "interpretation": "Controlled Chrome context did not observe granted permission. This is not a normal granted-device GPS benchmark."
+    },
+    "capture_policy_unchanged": {
+      "high_accuracy_granted_timeout_ms": 10000,
+      "prompt_or_unknown_budget_ms": 90000,
+      "network_fallback_timeout_ms": 8000,
+      "excellent_accuracy_m": 50,
+      "good_accuracy_m": 100,
+      "good_fix_refinement_ms": 2000
+    },
+    "real_stage_measurements": {
+      "accuracy_validation": "Not reached with a valid fix.",
+      "authentication": "No standalone real punch-auth timing, because real punch submission was prohibited.",
+      "database_and_required_payroll": "Controlled fixtures only.",
+      "success_response_and_ui": "Synthetic actual punch component checked; no real success latency claimed."
+    },
+    "controlled_punch_service": {
+      "latency_per_mock_request_ms": 20,
+      "check_in": {
+        "total_ms": 108,
+        "requests": 7,
+        "stages_ms": {
+          "employee_eligibility": 22,
+          "rules_and_existing_row_parallel": 22,
+          "punch_rpc": 22,
+          "persisted_gps_row_check": 20,
+          "fresh_rules_and_today_row_parallel": 22
+        }
+      },
+      "check_out": {
+        "total_ms": 128,
+        "requests": 8,
+        "stages_ms": {
+          "employee_eligibility": 22,
+          "rules_and_existing_row_parallel": 22,
+          "punch_rpc": 20,
+          "checkout_patch": 21,
+          "persisted_gps_row_check": 22,
+          "fresh_rules_and_today_row_parallel": 21
+        }
+      },
+      "exclusions": "Browser GPS, authentication, real DB execution/network, payroll fixture, and mocked audit/notification work; not total end-to-end duration."
+    },
+    "required_payroll_fixture": "Existing draft item 277→215 ms, 19→18 requests, identical calculated writes. New item 241→193 ms. Full scenario results above.",
+    "ui_fixture": "Double-click produced one in-flight callback; buttons disabled while pending; existing failure and retry preserved; early-checkout confirmation and successful Check Out / Update Checkout states verified. UI stayed interactive.",
+    "reverse_geocoding": "Not in the actual punch action critical path. No real employee coordinates were submitted to an external address service during this pass.",
+    "protection": "No GPS thresholds, timestamps, attendance validation, RPC order, duplicate-punch policy or payroll write order changed."
+  },
+  "read_only_coverage": [
+    "Dashboard, Employees, Attendance, Payroll, Leave, Documents, Organization, Settings, Notifications, Security.",
+    "HR portal Team Attendance, Team Leave requests/balances, Company Payroll and Salary Structures.",
+    "Executive Approvals and Regularization, with automatic business writes blocked.",
+    "Employee employment tabs and search, Team Leave filters/search/returning tabs, notification All/Unread filters.",
+    "Apply Leave open/cancel with real context data; attendance history dialog open/close; Documents folders; Organization branches.",
+    "Salary Structure create/edit dialogs opened and cancelled without submitting.",
+    "Actual punch UI tested through controlled synthetic callbacks; service writes tested against synthetic transport only."
+  ],
+  "coverage_gaps": [
+    "No full real database-backed attendance or payroll submit workflow; prohibited real-record mutations and no test database available.",
+    "Not every create/update form submission was exercised; existing unit/fixture tests are not a substitute for all browser workflows.",
+    "Automatic read-page synchronization writes were blocked. Such workflows cannot be called fully end-to-end validated in this read-only environment.",
+    "No actual concurrent-user production load test or long-running memory/connection saturation test.",
+    "No granted-device GPS timing or real address-provider latency measurement."
+  ],
+  "concurrency_and_remaining_risks": [
+    {
+      "area": "Payroll header lost update",
+      "evidence": {
+        "isolatedFixture": true,
+        "actualApplicationHeaderWriter": true,
+        "expectedGross": 300,
+        "finalGross": 200,
+        "staleSnapshotOverwriteObserved": true
+      },
+      "explanation": "Actual header writer with isolated interleaving: a slower request writes a total from an earlier item snapshot after another request has persisted a newer total.",
+      "status": "Existing race reproduced; not fixed. Correct fix requires an atomic database calculation/update or equivalent serialized transaction, beyond approved read optimizations and schema constraints.",
+      "production_readiness": "Cannot certify concurrent payroll correctness until addressed."
+    },
+    {
+      "area": "Attendance concurrency",
+      "evidence": "Repository SQL uses an active employee/date unique index, row locking and unique-violation retry in the punch RPC. Checkout/recheck-in patches and payroll refresh are outside that RPC transaction.",
+      "status": "No live concurrency writes. Deployed migration/index state not verified; no claim that all simultaneous punch races are eliminated."
+    },
+    {
+      "area": "Security query latency",
+      "evidence": "Parallel audit-log requests reached 4.05–5.88 seconds across production-mode samples.",
+      "status": "Database execution time cannot be separated from remote/network time without database diagnostics. No EXPLAIN or deployed index inspection; no speculative index/schema change."
+    },
+    {
+      "area": "Cache isolation",
+      "status": "New data sharing is request-scoped or component-owned unfinished promises; no new global user-data result cache. Auth checks retained; existing identity-change full reload remains."
+    },
+    {
+      "area": "Connections and memory",
+      "status": "No direct SQL connection pool introduced. Short observation is not sufficient to prove absence of memory leaks or connection saturation."
+    },
+    {
+      "area": "Overlapping notification polls",
+      "status": "Addressed with a component-owned sequence guard. Late responses are ignored after a newer read or an optimistic read-state change; no result cache or cross-user sharing."
+    },
+    {
+      "area": "Long-lived notification memory",
+      "evidence": "Existing knownIdsRef retains encountered notification IDs for the mounted shell lifetime.",
+      "status": "Potential growth during a long active session; no sustained memory load test. No eviction change made because forgetting IDs could replay notification sounds and change behavior."
+    }
+  ],
+  "verification": {
+    "tests": {
+      "passed": 524,
+      "failed": 0,
+      "suites": 104,
+      "note": "Final full run after all application changes."
+    },
+    "type_check": "Passed final run.",
+    "lint": {
+      "errors": 0,
+      "existing_warnings": 160,
+      "new_warnings": 0
+    },
+    "production_build": "Passed final clean next build with measurement components removed. A separate temporary distDir protected the running development server. Existing Supabase Edge-runtime/webpack warnings remain.",
+    "browser_console": "Zero captured errors/warnings in the final clean authenticated Payroll, notification dropdown and Leave/navigation checks. The React list-key warning did not recur. Broader read-only module checks and controlled punch UI checks also completed; earlier guard-blocked automatic business writes generated expected executive-workflow errors and were not suppressed.",
+    "deployment": "None",
+    "normal_localhost": "http://localhost:3000",
+    "normal_localhost_health": {
+      "url": "http://localhost:3000/login",
+      "status": 200,
+      "seconds": 0.867654
+    },
+    "git_diff_check": "Passed."
+  },
+  "source_files_this_pass": [
+    "src/lib/perf/in-flight-request.ts",
+    "src/components/leave/apply-leave-dialog.tsx",
+    "src/components/leave/leave-form.tsx",
+    "src/components/leave/team-leave-balances-panel.tsx",
+    "src/lib/employee/profile-image-query.ts",
+    "src/lib/auth/profile-loader.ts",
+    "src/lib/manager/services/manager-self-attendance-service.ts",
+    "src/lib/payroll/services/payroll-mutations.ts",
+    "src/lib/navigation/intent-prefetch.ts",
+    "src/components/layout/app-nav-link.tsx",
+    "src/components/layout/instant-nav-prefetch.tsx",
+    "src/app/api/session/activity/route.ts",
+    "src/hooks/use-idle-session.ts",
+    "src/app/api/notifications/bell/route.ts",
+    "src/lib/notifications/bell-client.ts",
+    "src/components/notifications/notification-bell.tsx"
+  ],
+  "audit_artifacts": {
+    "directory": "/tmp/hrms-e2e-20261109",
+    "logs_contain": "Sanitized timings/counts/paths; no passwords, cookies, tokens, coordinates or record bodies.",
+    "temporary_application_copy": "Removed, including copied environment files and temporary build outputs. Read-only tracing was never added to the project source.",
+    "blocked_remote_business_writes": "Automatic read-page repair/synchronization was blocked for employee_documents, leave_approvals, executive_approval_requests, recruitment_candidates and audit_logs. No real punch or payroll write was allowed.",
+    "temporary_servers": "Audit production server on port 3002 and GPS-only server on port 3004 stopped. Normal development server on port 3000 remains running."
+  },
+  "reference_docs": [
+    "https://nextjs.org/docs/app/guides/local-development",
+    "https://react.dev/reference/react/cache",
+    "https://nextjs.org/docs/app/api-reference/config/next-config-js/staleTimes"
+  ]
+}
