@@ -810,9 +810,13 @@ describe("payroll calculator", () => {
       assert.equal(employeePf, expectedPf);
       assert.equal(employerPf, expectedPf);
       assert.equal(result.netSalary, result.grossSalary - expectedPf - 200);
+      const employerContributions = result.breakdown.employerContributions ?? [];
+      const employerEpf = employerContributions.find((line) => line.code === "employer_epf");
+      const employerEps = employerContributions.find((line) => line.code === "employer_eps");
+      assert.ok(employerEpf, "expected an employer EPF contribution");
+      assert.ok(employerEps, "expected an employer EPS contribution");
       assert.equal(
-        result.breakdown.employerContributions?.find((line) => line.code === "employer_epf")?.amount! +
-          result.breakdown.employerContributions?.find((line) => line.code === "employer_eps")?.amount!,
+        employerEpf.amount + employerEps.amount,
         expectedPf,
       );
     }
