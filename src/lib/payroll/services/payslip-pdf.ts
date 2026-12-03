@@ -562,7 +562,7 @@ export async function generatePayslipPdfBytes(payslip: PayslipDetail): Promise<U
 
   y = tableBottom - 16;
 
-  if (payslip.payrollMonth >= "2026-11" && payslip.employerContributions.length > 0) {
+  if (payslip.payrollMonth >= "2026-12" && payslip.employerContributions.length > 0) {
     y = sectionTitle(ctx, "Employer contributions (company paid; not deducted from net pay)", y);
     const lines = payslip.employerContributions;
     const rowHeight = 15;

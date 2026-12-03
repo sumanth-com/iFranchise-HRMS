@@ -330,7 +330,7 @@ export function PayslipTemplate({
           </div>
         </section>
 
-        {payslip.payrollMonth >= "2026-11" && payslip.employerContributions.length > 0 ? (
+        {payslip.payrollMonth >= "2026-12" && payslip.employerContributions.length > 0 ? (
           <section>
             <h2 className="mb-3 text-sm font-bold" style={{ color: PAYSLIP_DESIGN.sectionTitle }}>
               Employer contributions (company paid; not deducted from net pay)

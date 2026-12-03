@@ -669,7 +669,11 @@ export async function listPayslips(
         schedule.publishedAt,
         profile.permissionCodes,
         new Date(),
-        { employeeFacing: row.employee_id === profile.employee.id },
+        {
+          employeeFacing: row.employee_id === profile.employee.id,
+          payrollMonth: payroll?.payroll_month ?? null,
+          payrollStatus: payroll?.payroll_status ?? null,
+        },
       );
       return {
         id: row.id,

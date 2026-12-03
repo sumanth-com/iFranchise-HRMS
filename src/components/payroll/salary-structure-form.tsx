@@ -27,6 +27,7 @@ import {
   DEFAULT_PROFESSIONAL_TAX,
   isEsiApplicable,
   parseSalaryAmount,
+  PF_CONTRIBUTION_EFFECTIVE_DATE,
   SALARY_BREAKDOWN_RATES,
   splitMonthlyGross,
   statutoryEsi,
@@ -223,11 +224,18 @@ export function SalaryStructureForm({
     Number.isFinite(monthlyGross) ? monthlyGross : 0,
     effectiveMonth.calendarDays,
   );
+  const pfPausedForNovember = effectiveMonth.start === "2026-11-01";
+  const pfEnabledForStructure = enabledDeductions.pf && !pfPausedForNovember;
 
   const liveDeductions = {
-    pf: effectiveMonth.start >= "2026-11-01"
-      ? (enabledDeductions.pf && (pfPreviouslyMember || pfBasicWage + pfDaWage <= 25_000)
-          ? statutoryPf(pfBasicWage + pfDaWage, effectiveMonth.start)
+    pf: pfPausedForNovember
+      ? 0
+      : effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE
+      ? (pfEnabledForStructure && (pfPreviouslyMember || pfBasicWage + pfDaWage <= 25_000)
+          ? statutoryPf(
+              pfBasicWage + pfDaWage,
+              typeof watchedEffectiveFrom === "string" ? watchedEffectiveFrom : effectiveMonth.start,
+            )
           : 0)
       : enabledDeductions.pf ? Math.max(0, pfAmount) : 0,
     esi: enabledDeductions.esi ? Math.max(0, esiAmount) : 0,
@@ -253,7 +261,10 @@ export function SalaryStructureForm({
     if (enabledDeductions.pf && !manualDeductions.pf) {
       const basicWage = Number(form.getValues("components.pfBasicWage") ?? split.basic);
       const daWage = Number(form.getValues("components.pfDaWage") ?? 0);
-      form.setValue("components.pf", statutoryPf(basicWage + daWage, effectiveMonth.start), { shouldDirty: true });
+      form.setValue("components.pf", statutoryPf(
+        basicWage + daWage,
+        typeof watchedEffectiveFrom === "string" ? watchedEffectiveFrom : effectiveMonth.start,
+      ), { shouldDirty: true });
     }
     if (enabledDeductions.esi && !manualDeductions.esi) {
       form.setValue("components.esi", statutoryEsi(nextGross), { shouldDirty: true });
@@ -277,7 +288,7 @@ export function SalaryStructureForm({
     form.setValue("otherAllowances", 0, { shouldDirty: true });
     form.setValue("components.specialAllowance", split.special, { shouldDirty: true });
     form.setValue("components.medical", 0, { shouldDirty: true });
-    if (effectiveMonth.start >= "2026-11-01") {
+    if (effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE) {
       const pfBasic = Number(form.getValues("components.pfBasicWage") ?? 0);
       if (enabledDeductions.pf && pfBasic <= 0) {
         form.setValue("components.pfBasicWage", split.basic, { shouldDirty: true });
@@ -323,14 +334,17 @@ export function SalaryStructureForm({
 
     if (key === "pf") {
       form.setValue("components.pfEligible", true, { shouldDirty: true });
-      if (effectiveMonth.start >= "2026-11-01") {
+      if (effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE) {
         const currentPfBasic = Number(form.getValues("components.pfBasicWage") ?? 0);
         if (currentPfBasic <= 0) {
           form.setValue("components.pfBasicWage", split.basic, { shouldDirty: true });
         }
         form.setValue("components.pfWagesConfirmed", false, { shouldDirty: true });
       }
-      form.setValue("components.pf", statutoryPf(split.basic, effectiveMonth.start), { shouldDirty: true });
+      form.setValue("components.pf", statutoryPf(
+        split.basic,
+        typeof watchedEffectiveFrom === "string" ? watchedEffectiveFrom : effectiveMonth.start,
+      ), { shouldDirty: true });
       setManualDeductions((current) => ({ ...current, pf: false }));
     } else if (key === "esi") {
       form.setValue("components.esi", statutoryEsi(Number.isFinite(monthlyGross) ? monthlyGross : 0), {
@@ -364,14 +378,14 @@ export function SalaryStructureForm({
       return;
     }
     if (
-      effectiveMonth.start >= "2026-11-01" &&
+      effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE &&
       enabledDeductions.pf &&
       !pfWagesConfirmed
     ) {
       toast.error("Confirm the employee’s PF Basic + DA wages with HR before saving.");
       return;
     }
-    if (effectiveMonth.start >= "2026-11-01" && enabledDeductions.pf && pfBasicWage + pfDaWage <= 0) {
+    if (effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE && enabledDeductions.pf && pfBasicWage + pfDaWage <= 0) {
       toast.error("PF Basic + DA wages must be greater than zero.");
       return;
     }
@@ -387,7 +401,7 @@ export function SalaryStructureForm({
         specialAllowance: split.special,
         medical: 0,
         pf: liveDeductions.pf,
-        pfEligible: enabledDeductions.pf,
+        pfEligible: pfEnabledForStructure,
         pfBasicWage,
         pfDaWage,
         pfWagesConfirmed,
@@ -436,9 +450,11 @@ export function SalaryStructureForm({
     {
       key: "pf",
       label: "Provident Fund (PF)",
-      hint: effectiveMonth.start >= "2026-11-01"
-        ? "12% of confirmed Basic + DA, subject to the ₹25,000 ceiling and prior membership rules"
-        : "12% of basic, capped at ₹15,000",
+      hint: pfPausedForNovember
+        ? "PF contributions start in December 2026"
+        : effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE
+          ? "12% of confirmed Basic + DA, subject to the ₹25,000 ceiling and prior membership rules"
+          : "12% of basic, capped at ₹15,000",
       amount: liveDeductions.pf,
     },
     {
@@ -591,10 +607,10 @@ export function SalaryStructureForm({
         )}
       </section>
 
-      {effectiveMonth.start >= "2026-11-01" && enabledDeductions.pf ? (
+      {effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE && pfEnabledForStructure ? (
         <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/40 p-4 dark:border-violet-900 dark:bg-violet-950/20">
           <div>
-            <h3 className="text-sm font-semibold">PF wage basis · effective November 2026</h3>
+            <h3 className="text-sm font-semibold">PF wage basis · effective December 2026</h3>
             <p className="text-xs text-muted-foreground">
               Enter the approved monthly Basic and DA amounts. The 50% gross split is only a starting value; verify it with HR.
             </p>
@@ -691,8 +707,8 @@ export function SalaryStructureForm({
                 <input
                   type="checkbox"
                   className="mt-0.5 size-4 rounded border-input"
-                  checked={enabledDeductions[row.key]}
-                  disabled={isPending}
+                  checked={row.key === "pf" && pfPausedForNovember ? false : enabledDeductions[row.key]}
+                  disabled={isPending || (row.key === "pf" && pfPausedForNovember)}
                   onChange={(event) => toggleDeduction(row.key, event.target.checked)}
                 />
                 <span>
@@ -707,7 +723,13 @@ export function SalaryStructureForm({
                 <Input
                   inputMode="decimal"
                   className="h-8 pl-6"
-                  disabled={isPending || !enabledDeductions[row.key] || (row.key === "pf" && effectiveMonth.start >= "2026-11-01")}
+                  disabled={
+                    isPending ||
+                    !enabledDeductions[row.key] ||
+                    (row.key === "pf" &&
+                      (pfPausedForNovember ||
+                        effectiveMonth.start >= PF_CONTRIBUTION_EFFECTIVE_DATE))
+                  }
                   value={enabledDeductions[row.key] ? String(row.amount || "") : ""}
                   onChange={(event) => setDeductionAmount(row.key, event.target.value)}
                 />
@@ -715,7 +737,7 @@ export function SalaryStructureForm({
             </div>
           ))}
         </div>
-        {enabledDeductions.pf ? (
+        {pfEnabledForStructure ? (
           <div className="grid gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-2">
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 rounded border-input" disabled={isPending}

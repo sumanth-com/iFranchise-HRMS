@@ -323,6 +323,8 @@ export type PayslipListItem = {
   payrollItemId?: string;
   payslipSent?: boolean;
   hasPayslip?: boolean;
+  isEstimate?: boolean;
+  releaseDateReached?: boolean;
   emailSentAt?: string | null;
   departmentName?: string | null;
   designationTitle?: string | null;

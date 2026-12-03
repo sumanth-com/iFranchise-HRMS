@@ -19,8 +19,9 @@ import {
 } from "@/lib/payroll/payroll-period";
 import {
   buildStandardEarningsLines,
-  PF_WAGE_CEILING_FROM_NOV_2026,
-  PF_WAGE_CEILING_BEFORE_NOV_2026,
+  PF_CONTRIBUTION_EFFECTIVE_DATE,
+  PF_WAGE_CEILING_FROM_SEP_17_2026,
+  PF_WAGE_CEILING_BEFORE_SEP_17_2026,
   resolveSalaryBreakdownFromStructure,
 } from "@/lib/payroll/salary-structure-breakdown";
 import { formatCurrency, roundCurrency } from "@/lib/payroll/services/payroll-utils";
@@ -536,7 +537,7 @@ function resolveDailyRateWorkingDays(
  *
  * LOP and Absent do not count.
  * week_off is NOT added (Sundays/other offs count only when marked as Holiday/H).
- * Half-days count as 0.5 present-equivalent.
+ * Half-day attendance is treated as one paid day for payroll.
  * Paid leave (CL/EL) comes from approved leave summary (or on_leave fallback).
  */
 export function computeExcelPaidWorkingDays(
@@ -551,7 +552,7 @@ export function computeExcelPaidWorkingDays(
         : attendance.onLeaveDays;
   return roundCurrency(
     attendance.presentDays +
-      attendance.halfDays * 0.5 +
+      attendance.halfDays +
       attendance.holidayDays +
       paidLeaveDays,
   );
@@ -638,7 +639,7 @@ function emptyAttendanceBreakdown(
     leaveLopDays: leave.lopDays,
     overtimeHours: 0,
     leaveDays: attendance.onLeaveDays,
-    paidDays: computePresentPaidDays(attendance, leave, period),
+    paidDays: Math.min(workingDays, computePresentPaidDays(attendance, leave, period)),
     paidLeaveDays: leave.paidLeaveDays,
     clDays: leave.clDays ?? 0,
     elDays: leave.elDays ?? 0,
@@ -819,10 +820,12 @@ export function calculateEmployeePayroll(
   const salaryGross = roundCurrency(basic + hra + lta + specialAllowance);
 
   const statutory = input.settings?.salaryComponents;
-  const pfEffective = `${year}-${String(month).padStart(2, "0")}` >= "2026-11";
+  const payrollMonthKey = `${year}-${String(month).padStart(2, "0")}-01`;
+  const pfEffective = payrollMonthKey >= PF_CONTRIBUTION_EFFECTIVE_DATE;
+  const pfPausedForNovember = payrollMonthKey === "2026-11-01";
   const pfCeiling = pfEffective
-    ? PF_WAGE_CEILING_FROM_NOV_2026
-    : PF_WAGE_CEILING_BEFORE_NOV_2026;
+    ? PF_WAGE_CEILING_FROM_SEP_17_2026
+    : PF_WAGE_CEILING_BEFORE_SEP_17_2026;
   const legacyPfConfigured = (components.pf ?? 0) > 0;
   const pfPreviouslyMember = components.pfPreviouslyMember ?? legacyPfConfigured;
   const pfConfigured = components.pfEligible ?? legacyPfConfigured;
@@ -832,7 +835,9 @@ export function calculateEmployeePayroll(
   const monthlyPfWages = roundCurrency(pfBasicWage + pfDaWage);
   const pfEligible =
     pfStatutoryEnabled && pfConfigured && (pfPreviouslyMember || monthlyPfWages <= pfCeiling);
-  const pf = !pfEffective
+  const pf = pfPausedForNovember
+    ? 0
+    : !pfEffective
     ? (pfStatutoryEnabled ? (components.pf ?? 0) : 0)
     : 0;
   const esi = statutory?.esi === false ? 0 : (components.esi ?? 0);
@@ -859,7 +864,7 @@ export function calculateEmployeePayroll(
     period.kind === "future" || period.periodStart > period.periodEnd;
   const paidWorkingDays = salaryWindowClosed
     ? 0
-    : computePresentPaidDays(attendance, leave, period);
+    : Math.min(displayWorkingDays, computePresentPaidDays(attendance, leave, period));
   const hasPaidDates = (attendance.paidDates?.length ?? 0) > 0;
   let remainingPaidDays = paidWorkingDays;
   if (midMonthBlend && !salaryWindowClosed) {
@@ -919,7 +924,10 @@ export function calculateEmployeePayroll(
   const proratedHra = proratePayrollComponentAmount(hra, prorateFactor);
   const proratedLta = proratePayrollComponentAmount(lta, prorateFactor);
   const proratedSpecial = proratePayrollComponentAmount(specialAllowance, prorateFactor);
-  const proratedPfWages = midMonthBlend
+  // PF uses the full monthly Basic + DA wage basis. LOP reduces earned gross,
+  // but does not prorate the monthly PF contribution. For a mid-month salary
+  // structure change, weight each structure by its calendar days in the month.
+  const pfWagesForSalaryPeriod = midMonthBlend
     ? salarySegments.reduce((sum, segment) => {
         const segmentComponents = parseComponents(segment.structure.components);
         const segmentBasic = Math.max(
@@ -927,17 +935,20 @@ export function calculateEmployeePayroll(
           segmentComponents.pfBasicWage ?? num(segment.structure.basic_salary),
         );
         const segmentDa = Math.max(0, segmentComponents.pfDaWage ?? 0);
-        const paidDays = segment.paidDays ?? 0;
-        return sum + ((segmentBasic + segmentDa) / Math.max(1, workingDaysForRate)) * paidDays;
+        return (
+          sum +
+          ((segmentBasic + segmentDa) / Math.max(1, workingDaysForRate)) *
+            segment.calendarDays
+        );
       }, 0)
-    : monthlyPfWages * prorateFactor;
+    : monthlyPfWages;
   if (pfEffective && pfEligible && components.pfWagesConfirmed !== true) {
     throw new Error(
-      "Confirm this employee’s monthly PF Basic + DA wages in the salary structure before calculating November 2026 or later payroll.",
+      "Confirm this employee’s monthly PF Basic + DA wages in the salary structure before calculating December 2026 or later payroll.",
     );
   }
   const pfWages = pfEffective && pfEligible
-    ? Math.min(pfCeiling, Math.max(0, roundCurrency(proratedPfWages)))
+    ? Math.min(pfCeiling, Math.max(0, roundCurrency(pfWagesForSalaryPeriod)))
     : 0;
   const employeePf = pfEffective ? Math.round(pfWages * 0.12) : pf;
   const employerPfTotal = pfEffective ? Math.round(pfWages * 0.12) : 0;

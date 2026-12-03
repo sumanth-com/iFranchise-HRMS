@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { format, parseISO } from "date-fns";
 import {
-  Check,
   ChevronRight,
   Download,
   Eye,
@@ -24,6 +23,7 @@ import {
   prefetchHrPayslipDetail,
 } from "@/lib/payroll/payslip-detail-client-cache";
 import { PayrollSendPayslipDialog } from "@/components/payroll/payroll-run-item-dialogs";
+import { PayslipTemplate } from "@/components/payroll/payslip-template";
 import {
   ApprovalSelectCheckbox,
   useApprovalSelection,
@@ -42,7 +42,6 @@ import {
   payrollStickyHeaderCellClass,
 } from "@/components/common/table-header-classes";
 import { Input } from "@/components/common/input";
-import { PayslipHistorySummaryCards } from "@/components/payroll/payslip-history-summary-cards";
 import {
   Select,
   SelectContent,
@@ -63,7 +62,7 @@ import {
   mapPayrollDisplayAmounts,
 } from "@/lib/payroll/services/payroll-utils";
 import { getHrmsYears } from "@/lib/date/hrms-year";
-import type { PayslipHistoryResult, PayslipListItem } from "@/types/payroll";
+import type { PayslipDetail, PayslipHistoryResult, PayslipListItem } from "@/types/payroll";
 import { cn } from "@/lib/utils";
 
 const MONTHS = [
@@ -172,7 +171,7 @@ function PayslipRowActions({
           size="sm"
           variant="outline"
           className="h-8 px-2.5"
-          title="View"
+          title={row.isEstimate ? "View live payslip estimate" : "View"}
           disabled={Boolean(viewingId)}
           onClick={() => onPreview(row)}
         >
@@ -186,8 +185,8 @@ function PayslipRowActions({
           size="sm"
           variant="outline"
           className="h-8 px-2.5"
-          title="Send Payslip"
-          disabled={!row.payrollItemId || row.payslipSent}
+          title={canSendPayslipRow(row) ? "Send payslip" : row.reviewMessage ?? row.paymentStatus}
+          disabled={!canSendPayslipRow(row)}
           onClick={() => onSend?.(row)}
         >
           <Send className="size-3.5" />
@@ -247,41 +246,106 @@ function payslipAmounts(row: PayslipListItem) {
   });
 }
 
+function buildEstimatePayslip(row: PayslipListItem): PayslipDetail {
+  const breakdown = row.breakdown ?? {
+    earnings: [],
+    deductions: [],
+    attendance: {
+      workingDays: 0,
+      presentDays: 0,
+      absentDays: 0,
+      lopDays: 0,
+      leaveLopDays: 0,
+      overtimeHours: 0,
+    },
+  };
+  const [firstName = row.employeeName, ...lastNameParts] = row.employeeName.split(" ");
+  const employerContributions = breakdown.employerContributions ?? [];
+  const publishedAt = row.publishedAt || new Date().toISOString();
+
+  return {
+    id: row.id,
+    payslipNumber: "DRAFT ESTIMATE",
+    issuedAt: new Date().toISOString(),
+    payrollMonth: row.payrollMonth,
+    payrollStatus: "draft",
+    salaryCreditDate: row.salaryCreditDate,
+    publishedAt,
+    payrollGeneratedAt: new Date().toISOString(),
+    paymentMode: "Pending payroll approval",
+    transactionReference: null,
+    payslipVersion: "Estimate",
+    availability: "under_review",
+    canEmployeeAccess: false,
+    reviewMessage: "Live HR estimate. This is not an official or released payslip.",
+    employee: {
+      id: row.employeeId,
+      employeeCode: row.employeeCode,
+      firstName,
+      lastName: lastNameParts.join(" "),
+      email: "",
+      departmentName: row.departmentName ?? null,
+      designationTitle: row.designationTitle ?? null,
+      employmentType: row.employmentTypeName ?? null,
+      branchName: null,
+      dateOfJoining: null,
+      pan: null,
+      uan: null,
+      pfNumber: null,
+    },
+    organization: {
+      name: "iFranchise",
+      addressLines: [],
+      logoUrl: null,
+      email: null,
+      phone: null,
+      footerMessage: "Draft estimate for HR review only.",
+      gstNumber: null,
+      cin: null,
+    },
+    currencyCode: "INR",
+    basicSalary: row.basicSalary ?? 0,
+    totalAllowances: row.totalAllowances ?? 0,
+    totalDeductions: row.totalDeductions ?? 0,
+    grossSalary: row.grossSalary,
+    netSalary: row.netSalary,
+    totalEarnings: breakdown.earnings.reduce((total, line) => total + line.amount, 0),
+    employerContributionTotal: employerContributions.reduce((total, line) => total + line.amount, 0),
+    breakdown,
+    employerContributions,
+    bankAccount: null,
+    leaveBalances: {
+      casual: { usedInMonth: breakdown.attendance.clDays ?? 0, balance: 0 },
+      earned: { usedInMonth: breakdown.attendance.elDays ?? 0, balance: 0 },
+    },
+    storagePath: null,
+  };
+}
+
 function PayslipStatusIndicator({ row }: { row: PayslipListItem }) {
-  if (row.payslipSent) {
-    return (
-      <span
-        className="inline-flex size-7 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-        title="Sent"
-        aria-label="Sent"
-      >
-        <Check className="size-4 stroke-[2.5]" aria-hidden />
-      </span>
-    );
-  }
-
-  const readyToSend = row.paymentStatus === "Ready to Send" || row.hasPayslip;
-  if (readyToSend) {
-    return (
-      <span
-        className="inline-flex size-7 items-center justify-center rounded-full bg-amber-400 shadow-sm ring-1 ring-amber-500/30"
-        title="Ready to send"
-        aria-label="Ready to send"
-      />
-    );
-  }
-
+  const statusClass = row.isEstimate
+    ? "bg-blue-500/10 text-blue-700 dark:text-blue-300"
+    : row.payslipSent
+      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      : row.paymentStatus === "Ready to Send"
+        ? "bg-amber-500/10 text-amber-800 dark:text-amber-300"
+        : "bg-muted text-muted-foreground";
   return (
     <span
-      className="inline-flex size-7 items-center justify-center rounded-full bg-muted ring-1 ring-border"
-      title="Pending"
-      aria-label="Pending"
-    />
+      className={cn("inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium", statusClass)}
+      title={row.reviewMessage ?? row.paymentStatus}
+    >
+      {row.paymentStatus}
+    </span>
   );
 }
 
 function canSendPayslipRow(row: PayslipListItem) {
-  return Boolean(row.payrollItemId) && !row.payslipSent;
+  return Boolean(row.payrollItemId) &&
+    !row.isEstimate &&
+    !row.payslipSent &&
+    row.releaseDateReached === true &&
+    ["approved", "paid"].includes(row.payrollStatus);
 }
 
 function PayslipTable({
@@ -306,7 +370,7 @@ function PayslipTable({
   if (mode === "hr") {
     const showSelect = Boolean(selection);
     return (
-      <table className="w-full min-w-[72rem] bg-white text-sm dark:bg-input">
+      <table className="w-full min-w-[90rem] bg-white text-sm dark:bg-input">
         <thead className={TABLE_HEADER_STICKY_CLASS}>
           <tr className={TABLE_HEADER_ROW_CLASS}>
             {showSelect ? (
@@ -333,14 +397,14 @@ function PayslipTable({
             >
               Employee
             </th>
-            <th className={payrollStickyHeaderCellClass()}>Department</th>
-            <th className={payrollStickyHeaderCellClass()}>Monthly salary</th>
-            <th className={payrollStickyHeaderCellClass()}>Gross Earning</th>
-            <th className={payrollStickyHeaderCellClass()}>Deductions</th>
-            <th className={payrollStickyHeaderCellClass()}>Net salary</th>
-            <th className={payrollStickyHeaderCellClass()}>Reimb.</th>
-            <th className={payrollStickyHeaderCellClass()}>Final payable</th>
-            <th className={payrollStickyHeaderCellClass()}>Status</th>
+            <th className={payrollStickyHeaderCellClass("min-w-[11rem]")}>Department</th>
+            <th className={cn(payrollStickyHeaderCellClass("min-w-[10rem]"), "text-right")}>Monthly salary</th>
+            <th className={cn(payrollStickyHeaderCellClass("min-w-[10rem]"), "text-right")}>Gross earning</th>
+            <th className={cn(payrollStickyHeaderCellClass("min-w-[10rem]"), "text-right")}>Deductions</th>
+            <th className={cn(payrollStickyHeaderCellClass("min-w-[9rem]"), "text-right")}>Net salary</th>
+            <th className={cn(payrollStickyHeaderCellClass("min-w-[7rem]"), "text-right")}>Reimb.</th>
+            <th className={cn(payrollStickyHeaderCellClass("min-w-[10rem]"), "text-right")}>Final payable</th>
+            <th className={payrollStickyHeaderCellClass("min-w-[9rem]")}>Status</th>
             <th className={payrollStickyActionsHeaderClass()}>Actions</th>
           </tr>
         </thead>
@@ -386,22 +450,22 @@ function PayslipTable({
                   {row.employeeCode}
                 </div>
               </td>
-              <td className="px-4 py-3">{row.departmentName ?? "—"}</td>
-              <td className="px-4 py-3 tabular-nums">{formatCurrency(amounts.monthlySalary)}</td>
-              <td className="px-4 py-3 tabular-nums">
+              <td className="min-w-[11rem] whitespace-nowrap px-4 py-3">{row.departmentName ?? "—"}</td>
+              <td className="min-w-[10rem] whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatCurrency(amounts.monthlySalary)}</td>
+              <td className="min-w-[10rem] whitespace-nowrap px-4 py-3 text-right tabular-nums">
                 {formatCurrency(amounts.attendanceEarnings)}
               </td>
-              <td className="px-4 py-3 tabular-nums">{formatCurrency(amounts.deductions)}</td>
-              <td className="px-4 py-3 tabular-nums font-medium">
+              <td className="min-w-[10rem] whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatCurrency(amounts.deductions)}</td>
+              <td className="min-w-[9rem] whitespace-nowrap px-4 py-3 text-right tabular-nums font-medium">
                 {formatCurrency(amounts.netSalary)}
               </td>
-              <td className="px-4 py-3 tabular-nums">
+              <td className="min-w-[7rem] whitespace-nowrap px-4 py-3 text-right tabular-nums">
                 {amounts.reimbursement > 0 ? formatCurrency(amounts.reimbursement) : "—"}
               </td>
-              <td className="px-4 py-3 tabular-nums font-medium">
+              <td className="min-w-[10rem] whitespace-nowrap px-4 py-3 text-right tabular-nums font-medium">
                 {formatCurrency(amounts.finalPayable)}
               </td>
-              <td className="px-4 py-3">
+              <td className="min-w-[9rem] whitespace-nowrap px-4 py-3">
                 <PayslipStatusIndicator row={row} />
               </td>
               <td className={payrollStickyActionsBodyClass()}>
@@ -504,12 +568,12 @@ export function PayslipHistoryView({
   const [isPending, startTransition] = useTransition();
   const [activePayslipId, setActivePayslipId] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [estimatePreviewRow, setEstimatePreviewRow] = useState<PayslipListItem | null>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [sendTarget, setSendTarget] = useState<PayslipListItem | null>(null);
   const [bulkSendOpen, setBulkSendOpen] = useState(false);
   const [bulkSending, setBulkSending] = useState(false);
   const [rows, setRows] = useState(history.data);
-  const [stats, setStats] = useState(history.stats);
   const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
   const [monthValue, setMonthValue] = useState(String(month));
   const [yearValue, setYearValue] = useState(String(year));
@@ -517,7 +581,6 @@ export function PayslipHistoryView({
 
   useEffect(() => {
     setRows(history.data);
-    setStats(history.stats);
   }, [history]);
 
   useEffect(() => {
@@ -526,6 +589,10 @@ export function PayslipHistoryView({
   }, [month, year]);
 
   const yearOptions = useMemo(() => getHrmsYears(), []);
+  const currentDate = new Date();
+  const isCurrentPeriod =
+    Number(monthValue) === currentDate.getMonth() + 1 &&
+    Number(yearValue) === currentDate.getFullYear();
 
   const sendableIds = useMemo(
     () =>
@@ -561,6 +628,11 @@ export function PayslipHistoryView({
       : undefined;
 
   function openPreview(row: PayslipListItem) {
+    if (mode === "hr" && row.isEstimate) {
+      setEstimatePreviewRow(row);
+      return;
+    }
+
     if (mode !== "hr") {
       if (!row.id) {
         toast.error("Payslip is not available for this employee yet.");
@@ -628,12 +700,6 @@ export function PayslipHistoryView({
           : entry,
       ),
     );
-    setStats((prev) => ({
-      ...prev,
-      creditedCount: prev.creditedCount + 1,
-      underReviewCount: Math.max(0, prev.underReviewCount - 1),
-      totalPayslips: prev.totalPayslips + 1,
-    }));
   }
 
   function markRowsSent(payrollItemIds: string[]) {
@@ -655,12 +721,6 @@ export function PayslipHistoryView({
           : entry,
       ),
     );
-    setStats((prev) => ({
-      ...prev,
-      creditedCount: prev.creditedCount + payrollItemIds.length,
-      underReviewCount: Math.max(0, prev.underReviewCount - payrollItemIds.length),
-      totalPayslips: prev.totalPayslips + payrollItemIds.length,
-    }));
   }
 
   async function handleBulkSend() {
@@ -735,8 +795,6 @@ export function PayslipHistoryView({
           ) : null}
         </div>
       ) : null}
-
-      <PayslipHistorySummaryCards stats={stats} mode={mode} />
 
       <div
         className={cn(
@@ -838,6 +896,20 @@ export function PayslipHistoryView({
         </div>
       ) : null}
 
+      {mode === "hr" && rows.some((row) => row.isEstimate) ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/30">
+          <p className="text-muted-foreground">
+            Live estimate from current attendance, approved leave, salary and payroll inputs. It refreshes when HR opens this page and is not released to employees. Confirm the final run in Company Payroll at month end.
+          </p>
+          <Link
+            href={`${basePath.replace(/\/payslips\/?$/, "/run")}?month=${monthValue}&year=${yearValue}`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Review Company Payroll
+          </Link>
+        </div>
+      ) : null}
+
       {mode === "hr" && selection.selectedCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-500/20 bg-violet-500/5 px-3 py-2">
           <p className="text-sm font-medium text-foreground">
@@ -874,11 +946,25 @@ export function PayslipHistoryView({
               selectionDisabled={bulkSending || isPending}
             />
           ) : (
-            <p className="py-16 text-center text-sm text-muted-foreground">
-              {mode === "hr"
-                ? `No payroll found for ${getMonthFilterLabel(monthValue)} ${yearValue}. Open ${getRunSectionLabel(basePath)} for this month to calculate amounts, then send payslips here.`
-                : `No payslips found for ${getMonthFilterLabel(monthValue)} ${yearValue}.`}
-            </p>
+            <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+              <p className="text-sm text-muted-foreground">
+                {isCurrentPeriod
+                  ? mode === "hr"
+                    ? `${getMonthFilterLabel(monthValue)} payroll is in progress. Estimated amounts are in Company Payroll; official payslips will appear here after approval.`
+                    : `${getMonthFilterLabel(monthValue)} payslip will be available after payroll is approved.`
+                  : mode === "hr"
+                    ? `No payslips are available for ${getMonthFilterLabel(monthValue)} ${yearValue}.`
+                    : `No payslips found for ${getMonthFilterLabel(monthValue)} ${yearValue}.`}
+              </p>
+              {mode === "hr" && isCurrentPeriod ? (
+                <Link
+                  href={`${basePath.replace(/\/payslips\/?$/, "/run")}?month=${monthValue}&year=${yearValue}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  View payroll estimate
+                </Link>
+              ) : null}
+            </div>
           )}
         </div>
       </div>
@@ -918,6 +1004,24 @@ export function PayslipHistoryView({
 
       {mode === "hr" ? (
         <>
+          <Modal
+            open={Boolean(estimatePreviewRow)}
+            onOpenChange={(open) => {
+              if (!open) setEstimatePreviewRow(null);
+            }}
+            title={estimatePreviewRow ? `${estimatePreviewRow.employeeName} · Payroll estimate` : "Payroll estimate"}
+            description={estimatePreviewRow ? formatPayrollMonthLabel(estimatePreviewRow.payrollMonth) : undefined}
+            contentClassName="sm:max-w-5xl"
+          >
+            {estimatePreviewRow ? (
+              <div className="space-y-4">
+                <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100">
+                  Draft estimate for HR review only. It is not official and cannot be sent to the employee.
+                </p>
+                <PayslipTemplate payslip={buildEstimatePayslip(estimatePreviewRow)} />
+              </div>
+            ) : null}
+          </Modal>
           <EmployeeDetailPayslipDrawer
             payslipId={activePayslipId}
             open={previewOpen}

@@ -3253,7 +3253,6 @@ export async function ensureUnpublishedPayslipForPayrollItem(
     salaryCreditDay: payrollSettings.settings.salaryCreditDate,
     publishDay: payrollSettings.settings.payslipAvailableDay,
   });
-
   const admin = createAdminClient();
   const attemptInsert = async (number: string) =>
     admin
@@ -3362,7 +3361,7 @@ export async function releaseEmployeePayslip(
         employee_id,
         breakdown,
         payroll_id,
-        payrolls!inner (id, organization_id, payroll_month),
+        payrolls!inner (id, organization_id, payroll_month, payroll_status, is_locked),
         employees (employee_code)
       `,
     )
@@ -3375,12 +3374,15 @@ export async function releaseEmployeePayslip(
 
   const payroll = unwrapRelation(
     item.payrolls as
-      | { id: string; organization_id: string; payroll_month: string }
-      | { id: string; organization_id: string; payroll_month: string }[]
+      | { id: string; organization_id: string; payroll_month: string; payroll_status: PayrollStatus; is_locked: boolean }
+      | { id: string; organization_id: string; payroll_month: string; payroll_status: PayrollStatus; is_locked: boolean }[]
       | null,
   );
   if (!payroll || payroll.organization_id !== profile.employee.organizationId) {
     throw new Error("Payroll line not found.");
+  }
+  if (!payroll.is_locked || !["approved", "paid"].includes(payroll.payroll_status)) {
+    throw new Error("Finalize and lock payroll before releasing employee payslips.");
   }
 
   const actorId = actorUserId(profile);
@@ -3408,6 +3410,15 @@ export async function releaseEmployeePayslip(
     salaryCreditDay: payrollSettings.settings.salaryCreditDate,
     publishDay: payrollSettings.settings.payslipAvailableDay,
   });
+  if (!isPayslipPublishedToEmployee(schedule.publishedAt)) {
+    const releaseDate = new Intl.DateTimeFormat("en-IN", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: PAYROLL_BUSINESS_TIMEZONE,
+    }).format(new Date(schedule.publishedAt));
+    throw new Error(`Payslips can be released on or after ${releaseDate}.`);
+  }
   let payslipId = existingPayslipRow?.id ?? null;
   let payslipNumber = String(existingPayslipRow?.payslip_number ?? "");
 
@@ -5240,6 +5251,8 @@ export async function getPayslipById(
     {
       employeeFacing: isOwnPayslip,
       emailSentAt: effectiveEmailSentAt,
+      payrollMonth: payroll.payroll_month,
+      payrollStatus: payroll.payroll_status,
     },
   );
 
