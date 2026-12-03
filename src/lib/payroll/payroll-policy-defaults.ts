@@ -112,9 +112,7 @@ Illustration: You work for 1 hour (10:00 a.m. to 11:00 a.m.) and leave without a
 
 5.1 Employees' Provident Fund (EPF)
 
-Employer Contribution: 12% of your Basic Pay is contributed by the company directly into your EPFO account. This matches the legal burden inside your total CTC.
-
-Employee Deduction: An identical 12% of your Basic Pay is legally deducted from your gross earnings and deposited into your retirement fund.
+For payroll periods from December 2026, employee and employer EPF contributions are calculated at 12% of applicable PF wages, subject to the ₹25,000 statutory wage ceiling and employee membership eligibility. Employee PF is the only PF amount deducted from take-home pay. The employer's 12% share is a company contribution split between EPF and EPS where the employee is EPS-eligible. EDLI and EPF administrative charges are also shown separately as company contributions. LOP reduces earned gross pay; monthly PF uses the approved Basic + DA wage basis. Historical payroll periods retain their stored calculations.
 
 5.2 Employees' State Insurance (ESI)
 

@@ -39,6 +39,12 @@ describe("salary structure breakdown", () => {
     assert.equal(statutoryPf(10_000), 1_200);
   });
 
+  it("uses the revised ₹25,000 ceiling from 17 September 2026", () => {
+    assert.equal(statutoryPf(25_000, "2026-09-16"), 1_800);
+    assert.equal(statutoryPf(25_000, "2026-09-17"), 3_000);
+    assert.equal(statutoryPf(25_000, "2026-11-01"), 3_000);
+  });
+
   it("applies ESI only up to the statutory gross ceiling", () => {
     assert.equal(statutoryEsi(20_000), 150);
     assert.equal(statutoryEsi(21_001), 0);

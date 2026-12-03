@@ -505,7 +505,7 @@ export function canEditBankAccounts(codes: string[]) {
 }
 
 export const TEAM_PAYROLL_SECTION_DESCRIPTIONS: Record<TeamPayrollSection, string> = {
-  run: "Monthly payroll calculated from salary structures, attendance, and leave — review amounts and release payslips for the selected period.",
+  run: "Review payroll and payslips for the selected month.",
   "salary-structures":
     "Set up and update employee salary structures, components, and effective dates across the organization.",
   bonuses:

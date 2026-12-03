@@ -219,6 +219,16 @@ function mapSalaryStructureRow(
       professionalTax: components.professionalTax ?? 0,
       incomeTax: components.incomeTax ?? 0,
       other: components.other ?? 0,
+      pfEligible: typeof components.pfEligible === "boolean" ? components.pfEligible : undefined,
+      pfBasicWage: typeof components.pfBasicWage === "number" ? components.pfBasicWage : undefined,
+      pfDaWage: typeof components.pfDaWage === "number" ? components.pfDaWage : undefined,
+      pfWagesConfirmed: typeof components.pfWagesConfirmed === "boolean"
+        ? components.pfWagesConfirmed
+        : undefined,
+      pfPreviouslyMember: typeof components.pfPreviouslyMember === "boolean"
+        ? components.pfPreviouslyMember
+        : undefined,
+      epsMember: typeof components.epsMember === "boolean" ? components.epsMember : undefined,
     },
     isCurrent,
   };
@@ -659,7 +669,11 @@ export async function listPayslips(
         schedule.publishedAt,
         profile.permissionCodes,
         new Date(),
-        { employeeFacing: row.employee_id === profile.employee.id },
+        {
+          employeeFacing: row.employee_id === profile.employee.id,
+          payrollMonth: payroll?.payroll_month ?? null,
+          payrollStatus: payroll?.payroll_status ?? null,
+        },
       );
       return {
         id: row.id,

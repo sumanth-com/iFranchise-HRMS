@@ -182,23 +182,33 @@ export function resolvePayslipAvailability(
   publishedAt: string,
   permissionCodes: string[],
   now: Date = new Date(),
-  options?: { employeeFacing?: boolean; emailSentAt?: string | null },
+  options?: {
+    employeeFacing?: boolean;
+    emailSentAt?: string | null;
+    payrollMonth?: string | null;
+    payrollStatus?: string | null;
+  },
 ): {
   availability: PayslipAvailability;
   canEmployeeAccess: boolean;
   reviewMessage: string | null;
 } {
-  const released = options?.employeeFacing
+  const releasedByHr = options?.employeeFacing
     ? isPayslipOfficiallyReleasedToEmployee({
         publishedAt,
         emailSentAt: options.emailSentAt,
       })
     : isPayslipHrSent({ emailSentAt: options?.emailSentAt });
+  const released = releasedByHr;
   const hrAccess =
     !options?.employeeFacing && canAccessPayslipDuringReview(permissionCodes);
 
   if (released || hrAccess) {
-    return { availability: "available", canEmployeeAccess: released, reviewMessage: null };
+    return {
+      availability: "available",
+      canEmployeeAccess: options?.employeeFacing ? released : releasedByHr,
+      reviewMessage: null,
+    };
   }
 
   const publishDate = formatPublishDate(publishedAt);
@@ -206,7 +216,9 @@ export function resolvePayslipAvailability(
     availability: "under_review",
     canEmployeeAccess: false,
     reviewMessage: options?.employeeFacing
-      ? "Your payslip has not been released by HR yet."
+      ? isPayslipPublishedToEmployee(publishedAt, now)
+        ? "Your payslip has not been released by HR yet."
+        : `Your payslip is scheduled for ${publishDate} and will appear after HR releases it.`
       : `Payslip will be available on ${publishDate}`,
   };
 }

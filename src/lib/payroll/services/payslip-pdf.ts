@@ -562,6 +562,32 @@ export async function generatePayslipPdfBytes(payslip: PayslipDetail): Promise<U
 
   y = tableBottom - 16;
 
+  if (payslip.payrollMonth >= "2026-12" && payslip.employerContributions.length > 0) {
+    y = sectionTitle(ctx, "Employer contributions (company paid; not deducted from net pay)", y);
+    const lines = payslip.employerContributions;
+    const rowHeight = 15;
+    const boxHeight = (lines.length + 1) * rowHeight + 8;
+    const boxTop = y + 4;
+    const boxBottom = boxTop - boxHeight;
+    ctx.page.drawRectangle({
+      x: MARGIN,
+      y: boxBottom,
+      width: CONTENT_WIDTH,
+      height: boxHeight,
+      borderColor: BORDER,
+      borderWidth: 1,
+    });
+    lines.forEach((line, index) => {
+      const rowY = boxTop - 13 - index * rowHeight;
+      drawText(ctx, line.label, MARGIN + 8, rowY, { size: 8 });
+      drawRight(ctx, formatAmountIndian(line.amount), MARGIN + CONTENT_WIDTH - 8, rowY, { size: 8 });
+    });
+    const totalY = boxBottom + 5;
+    drawText(ctx, "Total employer contributions", MARGIN + 8, totalY, { size: 8.5, bold: true });
+    drawRight(ctx, formatAmountIndian(payslip.employerContributionTotal), MARGIN + CONTENT_WIDTH - 8, totalY, { size: 8.5, bold: true });
+    y = boxBottom - 16;
+  }
+
   // ── Net pay formula ─────────────────────────────────────────────────
   const netFormula = `Rs. ${formatAmountIndian(grossEarnings)} (Gross Earnings) - Rs. ${formatAmountIndian(totalDeductions)} (Deductions) = Rs. ${formatAmountIndian(netPay)} (Net Pay)`;
   const netSize = 9;

@@ -1,0 +1,218 @@
+{
+  "date": "2026-11-09",
+  "project": "iFranchise-HRMS",
+  "scope": "Final safe performance pass; prior-pass improvements retained",
+  "measurement_methods": {
+    "browser": "Authenticated localhost navigation; temporary click-to-route-paint, resource timing and React Profiler instrumentation, removed after measurement",
+    "server": "Temporary Node HTTP/fetch tracing of request counts and elapsed time; headers, tokens, bodies and user records excluded",
+    "fixtures": "Real service code with isolated mocked Supabase HTTP transport. No live attendance punches, payroll processing or approval decisions submitted.",
+    "production_mode": "Local next build/next start with the working local backend environment. This is not a deployed-production latency measurement.",
+    "caveat": "Individual samples, not statistically controlled percentiles. Route paint can precede completion of streamed nested content; cached route samples were also checked for visible content."
+  },
+  "changes": [
+    {
+      "area": "Activity heartbeat",
+      "cause": "First interaction sent an action even inside the existing cookie refresh window",
+      "before": {
+        "first_interaction_activity_posts": 1,
+        "no_op_auth_reads": 1
+      },
+      "after": {
+        "first_interaction_activity_posts": 0,
+        "no_op_auth_reads": 0
+      },
+      "safety": "Server-provided remaining no-op window; document age subtracted conservatively; actual cookie writes still authenticate; idle expiry unchanged"
+    },
+    {
+      "area": "Notification bell",
+      "cause": "Separate unread-count and unread-list requests for identical filters",
+      "before": {
+        "service_requests": 3,
+        "observed_total_outbound": 9
+      },
+      "after": {
+        "service_requests": 2,
+        "observed_total_outbound": 8
+      },
+      "safety": "Exact full count despite eight-item limit; original count fallback, preferences errors, filters and poll interval retained"
+    },
+    {
+      "area": "Notification recipient options",
+      "before": {
+        "lookup_reads": 10
+      },
+      "after": {
+        "lookup_reads": 1
+      },
+      "safety": "Same manager lookup and authorization, other form lookups omitted"
+    },
+    {
+      "area": "Current-month attendance",
+      "before": {
+        "attendance_reads": 2,
+        "observed_page_outbound": 14
+      },
+      "after": {
+        "attendance_reads": 1,
+        "observed_page_outbound": 13
+      },
+      "safety": "Today derived from identical unique employee/day row already in current month; historical views still query today separately"
+    },
+    {
+      "area": "Punch preflight",
+      "before": {
+        "independent_read_waves": 2
+      },
+      "after": {
+        "independent_read_waves": 1
+      },
+      "safety": "Existing-row and rules reads overlap after eligibility validation; rules error precedence, validation, timestamps, RPC, payroll completion, audits and success order retained"
+    },
+    {
+      "area": "CEO leave role reads, four-employee fixture",
+      "before": {
+        "requests": 4,
+        "ms": 97
+      },
+      "after": {
+        "requests": 1,
+        "ms": 31
+      },
+      "fixture_latency_ms": 20,
+      "safety": "Existing visible/eligible row filtering and category mapping; bounded ID batches and full pagination"
+    },
+    {
+      "area": "CEO regularization role reads, four-employee fixture",
+      "before": {
+        "requests": 4,
+        "ms": 87
+      },
+      "after": {
+        "requests": 1,
+        "ms": 22
+      },
+      "fixture_latency_ms": 20
+    },
+    {
+      "area": "Eight onboarding signed links",
+      "before": {
+        "signing_requests": 8,
+        "concurrency": 1,
+        "ms": 214
+      },
+      "after": {
+        "signing_requests": 8,
+        "concurrency": 4,
+        "ms": 53
+      },
+      "fixture_latency_ms": 25,
+      "safety": "Existing order, expiry, per-file null/error fallback and document deduplication retained"
+    },
+    {
+      "area": "Modal loading",
+      "before": {
+        "requests_after_one_failure_and_unrelated_render": 2
+      },
+      "after": {
+        "requests_after_one_failure_and_unrelated_render": 1
+      },
+      "safety": "Stable effect dependency; late/wrong-record responses ignored; invalidated requests cannot restore old cache; force refresh obtains fresh data; closing content retained"
+    },
+    {
+      "area": "GPS timer cleanup",
+      "before": {
+        "timers_created_by_late_callback_after_completion": 1
+      },
+      "after": {
+        "timers_created_by_late_callback_after_completion": 0
+      },
+      "safety": "No acquisition, timeout, accuracy, fallback or coordinate changes"
+    },
+    {
+      "area": "Explorer document metadata",
+      "before": {
+        "unchanged_type_writes_per_call": 14,
+        "fixture_ms": 296
+      },
+      "after": {
+        "unchanged_type_writes_per_call": 0,
+        "fixture_ms": 1
+      },
+      "fixture_latency_ms": 20,
+      "approved_behavior_change": "User explicitly approved updated_at reflecting actual metadata edits rather than unchanged page visits",
+      "safety": "Fresh read every call; inserts and changed metadata preserved; existing organization filters and error logging retained",
+      "observed_total_outbound": {
+        "before": 45,
+        "after": 17
+      },
+      "observed_document_type_writes": {
+        "before": 28,
+        "after": 0,
+        "note": "14 in the page path and 14 in the pre-existing follow-up payslip document sync; the sync itself is unchanged"
+      },
+      "production_local_response_ms_after": 898
+    }
+  ],
+  "navigation_samples": {
+    "dev_cached_organization_tabs_ms": [
+      38,
+      40,
+      41,
+      42,
+      44
+    ],
+    "dev_cached_module_loop_ms": [
+      45,
+      61,
+      46,
+      62
+    ],
+    "production_cached_module_loop_ms": [
+      39,
+      47,
+      281,
+      44
+    ],
+    "production_cached_page_data_requests": 0,
+    "production_uncached_employee_payroll_organization_ms": [
+      1971,
+      674,
+      542
+    ],
+    "before_after_first_employee_navigation_rsc_requests": [
+      2,
+      1
+    ],
+    "note": "Cached navigation was already fast before this final pass. The final pass reduces avoidable calls and selected workflow waterfalls; it does not establish a universal navigation speedup."
+  },
+  "coverage": {
+    "browser": "Dashboard, profile, attendance details/regularization form, payroll, employees, reimbursements, documents, goals, assets, notifications, settings, system overview, provisioning, roles, organization tabs/Add Branch, reports, security, infrastructure, back/forward, synthetic modal race/error cases",
+    "fixtures": "Attendance check-in/out validation, precise GPS payloads, RPC timestamps, duplicate protection, payroll completion order; approval role mapping; file-signing failures; notification counts/failures; cache invalidation/races; document metadata changes/failures",
+    "not_claimed": "Every role/route/data combination, real device GPS acquisition, live HR mutations, deployed production percentiles, exhaustive heap-leak analysis or database query plans"
+  },
+  "verification": {
+    "tests_passed": 509,
+    "suites": 104,
+    "test_failures": 0,
+    "typecheck": "passed",
+    "lint_errors": 0,
+    "lint_warnings": 160,
+    "lint_warning_status": "pre-existing; same count as baseline",
+    "production_build": "passed",
+    "fresh_browser_console_errors": 0,
+    "fresh_browser_console_warnings": 0,
+    "documents_live_check": "passed: page, folder navigation and fresh console; 45 to 17 observed outbound requests, 28 to 0 document-type writes",
+    "temporary_audit_instrumentation": "removed"
+  },
+  "remaining_costs": [
+    "Uncached authorized server reads and remote database latency remain; no cross-user or long-lived permission cache was added.",
+    "Required permission-cookie renewal can invalidate router data. It is not caused by every notification poll.",
+    "Development compilation and hot reload are separate from production-mode runtime.",
+    "GPS keeps its existing 10-second high-accuracy budget when granted, up to 90 seconds while permission may be pending, 2-second refinement and 8-second network fallback.",
+    "Reverse geocoding remains subject to provider latency and rate-limit spacing; existing in-flight deduplication retained.",
+    "Payroll completion remains synchronous before success; calculations and processing order unchanged.",
+    "Security audit queries were slow on an uncached development visit; database index changes need actual query plans and separate justification."
+  ],
+  "environment_note": "Repository .env.production.local contains placeholders. Only the isolated preview omitted that override and used .env.local; repository configuration was not changed.",
+  "deployment": "No commit, push or deployment performed. Development server remains at http://localhost:3000."
+}

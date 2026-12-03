@@ -11,6 +11,10 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/common/button";
+import {
+  payrollStickyEmployeeBodyClass,
+  payrollStickyEmployeeHeaderClass,
+} from "@/components/common/table-header-classes";
 import { TeamPayrollDataSkeleton } from "@/components/payroll/team-payroll-content-skeleton";
 import { cn } from "@/lib/utils";
 import {
@@ -35,7 +39,6 @@ import {
   formatPayrollMonth,
   mapPayrollDisplayAmounts,
   roundCurrency,
-  sumDisplayedPayrollRowTotals,
 } from "@/lib/payroll/services/payroll-utils";
 import type {
   HrPayrollAdjustments,
@@ -63,6 +66,8 @@ type EmployeeTableRow = {
   monthlySalary: number;
   attendanceEarnings: number;
   deductions: number;
+  employeePf: number;
+  employerPf: number;
   net: number;
   bonus: number;
   incentive: number;
@@ -78,6 +83,24 @@ type EmployeeTableRow = {
   payslipSent?: boolean;
   adjustments?: HrPayrollAdjustments;
 };
+
+function employeePfFromBreakdown(breakdown: PayrollBreakdown): number {
+  return (breakdown.deductions ?? [])
+    .filter((line) => line.code === "pf")
+    .reduce((sum, line) => sum + line.amount, 0);
+}
+
+function employerPfFromBreakdown(breakdown: PayrollBreakdown): number {
+  return (breakdown.employerContributions ?? [])
+    .filter((line) => line.code === "employer_pf")
+    .reduce((sum, line) => sum + line.amount, 0);
+}
+
+function professionalTaxFromBreakdown(breakdown: PayrollBreakdown): number {
+  return (breakdown.deductions ?? [])
+    .filter((line) => line.code === "pt")
+    .reduce((sum, line) => sum + line.amount, 0);
+}
 
 const monthItems = getMonthSelectItems();
 const yearItems = getYearSelectItems();
@@ -327,6 +350,8 @@ export function PayrollRunForm({
       monthlySalary: amounts.monthlySalary,
       attendanceEarnings: amounts.attendanceEarnings,
       deductions: amounts.deductions,
+      employeePf: employeePfFromBreakdown(item.breakdown),
+      employerPf: employerPfFromBreakdown(item.breakdown),
       net: amounts.netSalary,
       bonus: amounts.bonus,
       incentive: amounts.incentive,
@@ -371,6 +396,8 @@ export function PayrollRunForm({
       monthlySalary: amounts.monthlySalary,
       attendanceEarnings: amounts.attendanceEarnings,
       deductions: amounts.deductions,
+      employeePf: employeePfFromBreakdown(item.breakdown),
+      employerPf: employerPfFromBreakdown(item.breakdown),
       net: amounts.netSalary,
       bonus: amounts.bonus,
       incentive: amounts.incentive,
@@ -397,18 +424,6 @@ export function PayrollRunForm({
     }
     return [];
   }, [panel]);
-
-  const payrollSummary = useMemo(
-    () =>
-      sumDisplayedPayrollRowTotals(
-        tableRows.map((row) => ({
-          grossEarnings: row.attendanceEarnings,
-          deductions: row.deductions,
-          finalPayable: row.finalPayable,
-        })),
-      ),
-    [tableRows],
-  );
 
   const editDialogTarget = useMemo(() => {
     if (!editTarget?.payrollItemId) return null;
@@ -539,16 +554,9 @@ export function PayrollRunForm({
             <p className="mt-1 text-sm text-muted-foreground">
               {openMonthAsOfLabel
                 ? "Open month: salary starts from the full month. Only LOP already recorded reduces it. Future dates are not marked absent."
-                : "Amounts below are calculated from salary structure, attendance, and leave for this period."}
+                : "Review payroll for the selected month."}
             </p>
           </div>
-
-          <PayrollTotals
-            employeeCount={payrollSummary.employeeCount}
-            totalGross={payrollSummary.totalGross}
-            totalDeductions={payrollSummary.totalDeductions}
-            totalFinalPayable={payrollSummary.totalFinalPayable}
-          />
 
           <EmployeePayrollTable
             rows={tableRows}
@@ -576,17 +584,10 @@ export function PayrollRunForm({
               <p className="mt-1 text-sm text-muted-foreground">
                 {openMonthAsOfLabel
                   ? "Open month: salary starts from the full month. Only LOP already recorded reduces it. Future dates are not marked absent."
-                  : "Amounts are calculated from salary structure, attendance, and leave for this period."}
+                  : "Review payroll for the selected month."}
               </p>
             </div>
           </div>
-
-          <PayrollTotals
-            employeeCount={payrollSummary.employeeCount}
-            totalGross={payrollSummary.totalGross}
-            totalDeductions={payrollSummary.totalDeductions}
-            totalFinalPayable={payrollSummary.totalFinalPayable}
-          />
 
           <EmployeePayrollTable
             rows={tableRows}
@@ -733,50 +734,31 @@ function PayrollRunStatusMessage({
   );
 }
 
-function PayrollTotals({
-  employeeCount,
-  totalGross,
-  totalDeductions,
-  totalFinalPayable,
-}: {
-  employeeCount: number;
-  totalGross: number;
-  totalDeductions: number;
-  totalFinalPayable: number;
-}) {
+function PfDeductionCell({ row }: { row: EmployeeTableRow }) {
+  const professionalTax = professionalTaxFromBreakdown(row.breakdown);
+  const otherDeductions = Math.max(0, row.deductions - row.employeePf - professionalTax);
+
   return (
-    <div className="grid w-full grid-cols-4 gap-3">
-      <div className="rounded-lg border border-input bg-white px-3 py-2 dark:border-border dark:bg-card">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          Employees
-        </p>
-        <p className="mt-0.5 text-sm font-semibold tabular-nums">{employeeCount}</p>
+    <td className="px-2 py-2 text-center align-middle text-[11px] leading-5 tabular-nums">
+      <div className="mx-auto grid max-w-[15rem] grid-cols-[1fr_auto] gap-x-2 text-left">
+        <span>Professional Tax</span>
+        <span className="text-right">{formatCurrency(professionalTax)}</span>
+        <span>PF</span>
+        <span className="text-right">{formatCurrency(row.employeePf)}</span>
+        {row.employerPf > 0 ? (
+          <>
+            <span className="text-muted-foreground">Employer PF</span>
+            <span className="text-right text-muted-foreground">{formatCurrency(row.employerPf)}</span>
+          </>
+        ) : null}
+        {otherDeductions > 0 ? (
+          <>
+            <span className="text-muted-foreground">Other deductions</span>
+            <span className="text-right text-muted-foreground">{formatCurrency(otherDeductions)}</span>
+          </>
+        ) : null}
       </div>
-      <div className="rounded-lg border border-input bg-white px-3 py-2 dark:border-border dark:bg-card">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          Gross Earning
-        </p>
-        <p className="mt-0.5 text-sm font-semibold tabular-nums">
-          {formatCurrency(totalGross)}
-        </p>
-      </div>
-      <div className="rounded-lg border border-input bg-white px-3 py-2 dark:border-border dark:bg-card">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          Deductions
-        </p>
-        <p className="mt-0.5 text-sm font-semibold tabular-nums">
-          {formatCurrency(totalDeductions)}
-        </p>
-      </div>
-      <div className="rounded-lg border border-input bg-white px-3 py-2 dark:border-border dark:bg-card">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          Final Payable
-        </p>
-        <p className="mt-0.5 text-sm font-semibold tabular-nums">
-          {formatCurrency(totalFinalPayable)}
-        </p>
-      </div>
-    </div>
+    </td>
   );
 }
 
@@ -827,29 +809,29 @@ function EmployeePayrollTable({
     "min-w-0 whitespace-nowrap px-1.5 py-2.5 text-center align-middle text-[13px] tabular-nums";
 
   return (
-    <div className="max-h-[min(32rem,calc(100dvh-18rem))] min-w-0 overflow-x-hidden overflow-y-auto rounded-lg border border-input bg-white dark:border-border dark:bg-card">
-      <table className="w-full table-fixed bg-white text-sm dark:bg-transparent">
+    <div className="max-h-[min(32rem,calc(100dvh-18rem))] min-w-0 overflow-auto rounded-lg border border-input bg-white dark:border-border dark:bg-card">
+      <table className="w-full min-w-[80rem] table-fixed bg-white text-sm dark:bg-transparent">
         <colgroup>
-          <col className="w-[14%]" />
-          <col className="w-[11%]" />
-          <col className="w-[8%]" />
-          <col className="w-[6%]" />
-          <col className="w-[11%]" />
-          <col className="w-[11%]" />
-          <col className="w-[12%]" />
-          <col className="w-[9%]" />
+          <col className="w-[16%]" />
           <col className="w-[10%]" />
+          <col className="w-[7%]" />
+          <col className="w-[5%]" />
+          <col className="w-[10%]" />
+          <col className="w-[10%]" />
+          <col className="w-[16%]" />
           <col className="w-[8%]" />
+          <col className="w-[11%]" />
+          <col className="w-[7%]" />
         </colgroup>
         <thead className="sticky top-0 z-30 bg-blue-600 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_1px_0_rgba(255,255,255,0.12)]">
           <tr>
-            <th className={cn(headCell, "text-left")}>Employee</th>
+            <th className={payrollStickyEmployeeHeaderClass("w-[16%] min-w-[12rem] text-left")}>Employee</th>
             <th className={cn(headCell, "text-left")}>Department</th>
             <th className={cn(headCell, "text-center")}>Present / Paid</th>
             <th className={cn(headCell, "text-center")}>LOP</th>
             <th className={cn(headCell, "text-center")}>Monthly Salary</th>
             <th className={cn(headCell, "text-center")}>Gross Earnings</th>
-            <th className={cn(headCell, "text-center")}>PT / Deductions</th>
+            <th className={cn(headCell, "text-center")}>PF / Deductions</th>
             <th className={cn(headCell, "text-center")}>Reimbursement</th>
             <th className={cn(headCell, "text-center")}>Final Payable</th>
             <th className={cn(headCell, "text-center")}>Actions</th>
@@ -862,7 +844,7 @@ function EmployeePayrollTable({
               className="group cursor-pointer border-b border-input/70 bg-white last:border-b-0 hover:bg-zinc-50 dark:border-border/60 dark:bg-transparent dark:hover:bg-white/[0.04]"
               onClick={() => onView(row)}
             >
-              <td className="min-w-0 px-2 py-2.5 text-left align-middle">
+              <td className={cn(payrollStickyEmployeeBodyClass("w-[16%] min-w-[12rem]"), "text-left")}>
                 <button
                   type="button"
                   className="block min-w-0 max-w-full text-left font-medium break-words"
@@ -886,7 +868,7 @@ function EmployeePayrollTable({
               </td>
               <td className={moneyCell}>{formatCurrency(row.monthlySalary)}</td>
               <td className={moneyCell}>{formatCurrency(row.attendanceEarnings)}</td>
-              <td className={moneyCell}>{formatCurrency(row.deductions)}</td>
+              <PfDeductionCell row={row} />
               <td className={moneyCell}>{formatOptionalPayrollAmount(row.reimbursement)}</td>
               <td className={cn(moneyCell, "font-medium")}>{formatCurrency(row.finalPayable)}</td>
               <td

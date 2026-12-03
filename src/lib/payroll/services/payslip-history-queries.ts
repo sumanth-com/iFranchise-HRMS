@@ -2,11 +2,15 @@ import type { AuthSupabaseClient } from "@/lib/auth/profile-loader";
 import { isExcludedFromTeamPayslips } from "@/lib/employee/directory-listing";
 import { canViewPayroll } from "@/lib/payroll/constants";
 import {
+  PAYROLL_BUSINESS_TIMEZONE,
+  computePayslipSchedule,
   isPayslipHrSent,
   isPayslipPublishedToEmployee,
   resolvePayslipAvailability,
   resolvePayslipSchedule,
 } from "@/lib/payroll/services/payslip-publication";
+import { previewPayrollRun } from "@/lib/payroll/services/payroll-mutations";
+import { getPayrollSettings } from "@/lib/payroll/services/payroll-settings";
 import { getPayrollMonthDate, parsePayrollMonthSearch, formatPayrollMonthLabel, resolveDisplayedPayslipNumber } from "@/lib/payroll/services/payroll-utils";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { payslipHistoryParamsSchema } from "@/lib/validations/payroll";
@@ -158,6 +162,115 @@ export async function listPayslipHistory(
   return listStoredPayslipHistory(supabase, profile, parsed);
 }
 
+function getCurrentPayrollPeriod(): { month: number; year: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PAYROLL_BUSINESS_TIMEZONE,
+    month: "numeric",
+    year: "numeric",
+  }).formatToParts(new Date());
+  return {
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    year: Number(parts.find((part) => part.type === "year")?.value),
+  };
+}
+
+async function listHrCurrentPayrollEstimate(
+  supabase: AuthSupabaseClient,
+  profile: UserProfile,
+  input: {
+    month: number;
+    year: number;
+    search?: string;
+    employeeId?: string;
+    page: number;
+    pageSize: number;
+    payslipStatus?: "all" | "pending" | "sent";
+  },
+): Promise<PayslipHistoryResult> {
+  if (input.payslipStatus === "sent") {
+    return {
+      data: [],
+      groups: [],
+      stats: buildStats([]),
+      total: 0,
+      page: input.page,
+      pageSize: input.pageSize,
+    };
+  }
+
+  const [preview, settings] = await Promise.all([
+    previewPayrollRun(supabase, profile, { month: input.month, year: input.year }),
+    getPayrollSettings(supabase, profile.employee.organizationId),
+  ]);
+  const schedule = computePayslipSchedule(preview.payrollMonth, {
+    salaryCreditDay: settings.settings.salaryCreditDate,
+    publishDay: settings.settings.payslipAvailableDay,
+  });
+  const term = input.search?.trim().toLowerCase();
+  let rows: PayslipListItem[] = preview.items
+    .filter((item) => {
+      if (input.employeeId && item.employeeId !== input.employeeId) return false;
+      if (
+        isExcludedFromTeamPayslips(item.employeeCode, {
+          employeeCode: item.employeeCode,
+          firstName: item.employeeName.split(" ")[0],
+          lastName: item.employeeName.split(" ").slice(1).join(" "),
+          designationTitle: item.designationTitle ?? null,
+        })
+      ) {
+        return false;
+      }
+      if (!term) return true;
+      return `${item.employeeName} ${item.employeeCode} ${item.departmentName ?? ""}`
+        .toLowerCase()
+        .includes(term);
+    })
+    .map((item) => ({
+      id: `estimate-${item.employeeId}-${preview.payrollMonth.slice(0, 7)}`,
+      payslipNumber: "Draft estimate",
+      employeeId: item.employeeId,
+      employeeCode: item.employeeCode,
+      employeeName: item.employeeName,
+      payrollMonth: preview.payrollMonth,
+      grossSalary: item.grossSalary,
+      netSalary: item.netSalary,
+      payrollStatus: "draft",
+      issuedAt: "",
+      salaryCreditDate: schedule.salaryCreditDate,
+      publishedAt: schedule.publishedAt,
+      availability: "under_review",
+      canEmployeeAccess: false,
+      reviewMessage: "Live estimate; no official payslip has been created.",
+      payslipVersion: "—",
+      paymentStatus: "Daily estimate",
+      isArchived: false,
+      versionCount: 0,
+      hasPayslip: false,
+      isEstimate: true,
+      releaseDateReached: false,
+      departmentName: item.departmentName,
+      designationTitle: item.designationTitle ?? null,
+      employmentTypeName: item.employmentTypeName ?? null,
+      basicSalary: item.basicSalary,
+      totalAllowances: item.totalAllowances,
+      totalDeductions: item.totalDeductions,
+      breakdown: item.breakdown,
+    }));
+
+  rows.sort((a, b) => a.employeeCode.localeCompare(b.employeeCode));
+  const total = rows.length;
+  rows = rows.slice((input.page - 1) * input.pageSize, input.page * input.pageSize);
+
+  return {
+    data: rows,
+    groups: [],
+    stats: buildStats(rows),
+    total,
+    page: input.page,
+    pageSize: input.pageSize,
+  };
+}
+
 async function listHrPayslipsFromPayrollRun(
   supabase: AuthSupabaseClient,
   profile: UserProfile,
@@ -172,19 +285,31 @@ async function listHrPayslipsFromPayrollRun(
   },
 ): Promise<PayslipHistoryResult> {
   const payrollMonth = getPayrollMonthDate(input.month, input.year);
+  const currentPeriod = getCurrentPayrollPeriod();
+  const isCurrentPeriod =
+    input.month === currentPeriod.month && input.year === currentPeriod.year;
 
-  // Read-only: open the existing payroll run for this month. Do not generate
-  // or recalculate payroll when HR is only browsing / viewing / sending payslips.
+  // Current-month HR browsing uses a read-only live estimate until the run is
+  // finalized. It never creates payroll or payslip records.
   const { data: payroll, error: payrollError } = await supabase
     .schema("hrms")
     .from("payrolls")
-    .select("id, payroll_month, payroll_status")
+    .select("id, payroll_month, payroll_status, is_locked")
     .eq("organization_id", profile.employee.organizationId)
     .eq("payroll_month", payrollMonth)
     .is("deleted_at", null)
     .maybeSingle();
 
   if (payrollError) throw new Error(payrollError.message);
+
+  const payrollIsFinalized = Boolean(
+    payroll &&
+      (payroll.is_locked || ["approved", "paid"].includes(payroll.payroll_status)),
+  );
+
+  if ((!payroll || !payrollIsFinalized) && isCurrentPeriod) {
+    return listHrCurrentPayrollEstimate(supabase, profile, input);
+  }
 
   if (!payroll) {
     return {
@@ -279,6 +404,13 @@ async function listHrPayslipsFromPayrollRun(
     }
   }
 
+  const payrollSettings = await getPayrollSettings(supabase, profile.employee.organizationId);
+  const schedule = resolvePayslipSchedule(payrollMonth, undefined, {
+    salaryCreditDay: payrollSettings.settings.salaryCreditDate,
+    publishDay: payrollSettings.settings.payslipAvailableDay,
+  });
+  const releaseDateReached = isPayslipPublishedToEmployee(schedule.publishedAt);
+
   let rows: PayslipListItem[] = [];
   for (const row of items ?? []) {
     const employee = unwrapRelation(row.employees) as
@@ -355,17 +487,32 @@ async function listHrPayslipsFromPayrollRun(
       payrollStatus: payroll.payroll_status as PayrollStatus,
       issuedAt: payslipReady ? payslip!.issued_at ?? "" : "",
       salaryCreditDate: payslipReady ? payslip!.salary_credit_date ?? "" : "",
-      publishedAt: payslipReady ? payslip!.published_at ?? "" : "",
+      publishedAt: payslipReady && payslip!.published_at
+        ? payslip!.published_at
+        : schedule.publishedAt,
       availability: sent ? "available" : "under_review",
       canEmployeeAccess: sent,
-      reviewMessage: sent ? null : "Payslip not sent yet",
+      reviewMessage: sent
+        ? null
+        : releaseDateReached
+          ? "Payslip is awaiting HR release."
+          : `Scheduled for ${new Date(schedule.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: PAYROLL_BUSINESS_TIMEZONE })}.`,
       payslipVersion: payslipReady ? payslip!.payslip_version ?? "—" : "—",
-      paymentStatus: sent ? "Sent" : payslipReady ? "Ready to Send" : "Pending",
+      paymentStatus: sent
+        ? "Sent"
+        : !payrollIsFinalized
+          ? "Awaiting approval"
+          : releaseDateReached
+            ? payslipReady
+              ? "Ready to Send"
+              : "Payslip pending"
+            : "Scheduled",
       isArchived: Boolean(payslip?.archived_at),
       versionCount: 1,
       payrollItemId: row.id,
       payslipSent: sent,
       hasPayslip: payslipReady,
+      releaseDateReached,
       departmentName: department?.name ?? null,
       designationTitle: designation?.title ?? null,
       employmentTypeName: employmentType?.name ?? null,
@@ -572,6 +719,8 @@ async function listStoredPayslipHistory(
       {
         employeeFacing: row.employee_id === profile.employee.id,
         emailSentAt: row.email_sent_at,
+        payrollMonth: payroll?.payroll_month ?? null,
+        payrollStatus: payroll?.payroll_status ?? null,
       },
     );
     const versionCount = (versionCounts.get(row.id) ?? 0) + 1;
@@ -664,6 +813,8 @@ async function listStoredPayslipHistory(
         {
           employeeFacing: row.employee_id === profile.employee.id,
           emailSentAt: row.email_sent_at,
+          payrollMonth: payroll?.payroll_month ?? null,
+          payrollStatus: payroll?.payroll_status ?? null,
         },
       );
 

@@ -162,6 +162,7 @@ function buildPublishedPayslipDisplaySummary(
     grossSalary: totals.grossEarnings,
     totalDeductions: totals.totalDeductions,
     netSalary: totals.netPay,
+    employerContributions: latest.employerContributions,
     periodMonth: latest.payrollMonth.slice(0, 7),
     usingStructure: false,
     extrasIncluded: totals.earnings.some((line) =>
@@ -471,6 +472,8 @@ export const getEmployeePayrollData = cache(async function getEmployeePayrollDat
       {
         employeeFacing: viewingOwnPayroll,
         emailSentAt: releaseAt,
+        payrollMonth: payroll?.payroll_month ?? null,
+        payrollStatus: payroll?.payroll_status ?? null,
       },
     );
     return {
@@ -586,6 +589,8 @@ export const getEmployeePayrollData = cache(async function getEmployeePayrollDat
       {
         employeeFacing: viewingOwnPayroll,
         emailSentAt: effectivePayslipReleaseAt(row.email_sent_at, item?.breakdown ?? null),
+        payrollMonth,
+        payrollStatus: payroll?.payroll_status ?? null,
       },
     );
     return access.canEmployeeAccess || hrPayslipAccess;
@@ -649,6 +654,8 @@ export const getEmployeePayrollData = cache(async function getEmployeePayrollDat
       {
         employeeFacing: viewingOwnPayroll,
         emailSentAt: releaseAt,
+        payrollMonth,
+        payrollStatus: payroll?.payroll_status ?? null,
       },
     );
     return {
@@ -808,6 +815,7 @@ export const getEmployeePayrollData = cache(async function getEmployeePayrollDat
         grossSalary: 0,
         totalDeductions: 0,
         netSalary: 0,
+        employerContributions: [],
         periodMonth: null,
         usingStructure: false,
         extrasIncluded: false,

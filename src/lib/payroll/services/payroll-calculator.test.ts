@@ -774,6 +774,91 @@ describe("payroll calculator", () => {
     assert.equal(result.grossSalary, 0);
   });
 
+  it("calculates December PF from confirmed Basic + DA wages and keeps employer PF out of net pay", () => {
+    const novEmployee = (gross: number, pfBasicWage: number, pfPreviouslyMember = false) =>
+      calculateEmployeePayroll({
+        month: 12,
+        year: 2026,
+        asOfDate: new Date("2026-12-15"),
+        calendar: DEFAULT_LEAVE_CALENDAR,
+        salaryStructure: structure(gross, {
+          components: {
+            pfEligible: true,
+            pfBasicWage,
+            pfDaWage: 0,
+            pfWagesConfirmed: true,
+            pfPreviouslyMember,
+            epsMember: true,
+          },
+        }),
+        attendance: { ...emptyAttendance, presentDays: 30, holidayDays: 0 },
+        leaveSummary: { lopDays: 0, paidLeaveDays: 0 },
+        bonuses: [],
+        reimbursements: [],
+      });
+
+    for (const [gross, basic, expectedPf] of [
+      [25_000, 12_500, 1_500],
+      [33_000, 16_500, 1_980],
+      [50_000, 25_000, 3_000],
+    ]) {
+      const result = novEmployee(gross, basic);
+      const employeePf = result.breakdown.deductions.find((line) => line.code === "pf")?.amount;
+      const employerPf = result.breakdown.employerContributions?.find(
+        (line) => line.code === "employer_pf",
+      )?.amount;
+      assert.equal(employeePf, expectedPf);
+      assert.equal(employerPf, expectedPf);
+      assert.equal(result.netSalary, result.grossSalary - expectedPf - 200);
+      const employerContributions = result.breakdown.employerContributions ?? [];
+      const employerEpf = employerContributions.find((line) => line.code === "employer_epf");
+      const employerEps = employerContributions.find((line) => line.code === "employer_eps");
+      assert.ok(employerEpf, "expected an employer EPF contribution");
+      assert.ok(employerEps, "expected an employer EPS contribution");
+      assert.equal(
+        employerEpf.amount + employerEps.amount,
+        expectedPf,
+      );
+    }
+
+    const cappedExistingMember = novEmployee(54_166.67, 27_083.34, true);
+    assert.equal(
+      cappedExistingMember.breakdown.deductions.find((line) => line.code === "pf")?.amount,
+      3_000,
+    );
+
+    const excludedNewMember = novEmployee(60_000, 30_000);
+    assert.equal(
+      excludedNewMember.breakdown.deductions.find((line) => line.code === "pf")?.amount ?? 0,
+      0,
+    );
+  });
+
+  it("does not deduct PF in November before the December start", () => {
+    const result = calculateEmployeePayroll({
+      month: 11,
+      year: 2026,
+      asOfDate: new Date("2026-12-15"),
+      calendar: DEFAULT_LEAVE_CALENDAR,
+      salaryStructure: structure(25_000, {
+        components: {
+          pfEligible: true,
+          pfBasicWage: 12_500,
+          pfDaWage: 0,
+          pfWagesConfirmed: true,
+          pfPreviouslyMember: false,
+        },
+      }),
+      attendance: { ...emptyAttendance, presentDays: 29, holidayDays: 0 },
+      leaveSummary: { lopDays: 1, paidLeaveDays: 0 },
+      bonuses: [],
+      reimbursements: [],
+    });
+
+    assert.equal(result.breakdown.deductions.find((line) => line.code === "pf")?.amount, 0);
+    assert.equal(result.breakdown.employerContributions?.find((line) => line.code === "employer_pf"), undefined);
+  });
+
   it("does not convert late entries into LOP on an open month", () => {
     const result = calculateEmployeePayroll({
       month: 10,
