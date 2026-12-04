@@ -11,7 +11,7 @@ type CacheEntry<T> = {
 
 const store = new Map<string, CacheEntry<unknown>>();
 
-/** Default: align with Next experimental.staleTimes.dynamic (5 min). */
+/** Default for explicitly opted-in, non-sensitive client module data. */
 export const MODULE_SOFT_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export function moduleSoftCacheKey(

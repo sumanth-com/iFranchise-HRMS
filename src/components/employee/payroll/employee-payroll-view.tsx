@@ -37,7 +37,6 @@ import {
   formatReadableAccountNumber,
   formatReadableIfsc,
 } from "@/lib/payroll/services/payroll-utils";
-import { useModuleSoftData } from "@/lib/perf/use-module-soft-data";
 import type { EmployeePayrollData } from "@/types/employee-payroll";
 import type {
   BonusItem,
@@ -126,7 +125,7 @@ export function EmployeePayrollView({
   headingDescription?: string;
   extraHeaderActions?: ReactNode;
 }) {
-  const data = useModuleSoftData(serverData, { moduleId: "employee-payroll" });
+  const data = serverData;
   const [activePayslipId, setActivePayslipId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 

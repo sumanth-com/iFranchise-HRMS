@@ -2,6 +2,7 @@ export const SYSTEM_ADMIN_ROUTES = {
   home: "/dashboard/system",
   dashboard: "/dashboard/system",
   overview: "/dashboard/system/overview",
+  performance: "/dashboard/system/performance",
   profile: "/dashboard/system/profile",
   attendance: "/dashboard/system/attendance",
   attendanceLocation: (attendanceId: string) =>

@@ -39,7 +39,7 @@ describe("payslip publication schedule (IST)", () => {
     );
     assert.equal(access.availability, "under_review");
     assert.equal(access.canEmployeeAccess, false);
-    assert.match(access.reviewMessage ?? "", /not been released by HR/);
+    assert.match(access.reviewMessage ?? "", /will appear after HR releases it/);
   });
 
   it("allows HR preview before publish date when not employee-facing", () => {

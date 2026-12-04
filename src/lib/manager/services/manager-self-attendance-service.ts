@@ -1339,8 +1339,8 @@ export async function punchManagerAttendance(
   if (!isActiveEmploymentStatus(employmentRow?.employment_status)) {
     throw new Error("This employee is not in the active workforce.");
   }
-  if ("error" in existingResult) throw existingResult.error;
   if ("error" in rulesResult) throw rulesResult.error;
+  if ("error" in existingResult) throw existingResult.error;
   const rules = rulesResult.value;
   const existing = existingResult.value;
   const nowIso = new Date().toISOString();

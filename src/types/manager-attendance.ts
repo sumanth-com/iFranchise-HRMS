@@ -145,5 +145,5 @@ export type ManagerTeamAttendancePageData = {
   summary: TeamAttendanceSummary;
   records: TeamAttendanceListResult;
   lookups: TeamAttendanceFilterLookups;
-  monthlySummary: TeamMonthlyAttendanceRow[];
+  monthlySummary?: TeamMonthlyAttendanceRow[];
 };
