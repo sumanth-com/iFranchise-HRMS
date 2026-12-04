@@ -110,7 +110,9 @@ const nextConfig: NextConfig = {
       "@tanstack/react-table",
     ],
     staleTimes: {
-      dynamic: 300,
+      // Keep authenticated dynamic data fresh on return visits. Intent-based
+      // router.prefetch still warms the destination just before navigation.
+      dynamic: 0,
       static: 600,
     },
     // Profile images up to 10 MB; documents up to 30 MB via Server Actions.

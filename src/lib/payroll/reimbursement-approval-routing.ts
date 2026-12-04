@@ -1,4 +1,3 @@
-import { createAdminClient } from "@/lib/supabase/admin";
 import { HR_LEAVE_APPLICANT_ROLE_CODES } from "@/lib/leave/leave-applicant-roles";
 import { isHiddenFromEmployeeDirectory } from "@/lib/employee/directory-listing";
 import { PORTAL_PERMISSIONS } from "@/lib/auth/portals";
@@ -53,6 +52,7 @@ export function assertCeoOnlyReimbursementDecision(profile: UserProfile): void {
 export async function listHrReimbursementApplicantEmployeeIds(
   organizationId: string,
 ): Promise<string[]> {
+  const { createAdminClient } = await import("@/lib/supabase/admin");
   const admin = createAdminClient();
   const { data, error } = await admin
     .schema("hrms")

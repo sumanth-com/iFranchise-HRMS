@@ -36,7 +36,7 @@ export function ManagerAttendanceView({
   summary: initialSummary,
   records: initialRecords,
   lookups,
-  monthlySummary: initialMonthlySummary,
+  monthlySummary: initialMonthlySummary = [],
   initialFilters,
   today,
   embedded = false,
