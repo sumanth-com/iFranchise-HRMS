@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition, useState } from "react";
 
 import { ErrorState } from "@/components/common/error-state";
+import { LoadingSpinner } from "@/components/common/loading-spinner";
 import {
   PAGE_LOAD_ERROR_DESCRIPTION,
   PAGE_LOAD_ERROR_TITLE,
@@ -46,6 +47,15 @@ export function SoftLoadError({
 
     return () => window.clearTimeout(timer);
   }, [autoRetryCount, router, startTransition, variant]);
+
+  if (variant === "page" && (autoRetrying || isPending)) {
+    return (
+      <div className={className ?? "flex min-h-[40vh] flex-1 flex-col items-center justify-center gap-3 p-6"}>
+        <LoadingSpinner />
+        <p className="text-sm text-muted-foreground">Reconnecting to load the latest page…</p>
+      </div>
+    );
+  }
 
   return (
     <div className={className ?? "flex min-h-[40vh] flex-1 items-center justify-center p-6"}>
