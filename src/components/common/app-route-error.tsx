@@ -34,10 +34,12 @@ export function AppRouteError({ error, reset }: AppRouteErrorProps) {
   const pathname = usePathname();
   const previousPathname = useRef(pathname);
   const authRetryCount = useRef(0);
+  const routeRetryCount = useRef(0);
   const isAuthUnavailable = isAuthServiceUnavailableError(error);
   const isRecoverable = isRecoverableRouteError(error);
   const [reloadExhausted, setReloadExhausted] = useState(false);
   const [authRetrying, setAuthRetrying] = useState(isAuthUnavailable);
+  const [routeRetrying, setRouteRetrying] = useState(false);
 
   useEffect(() => {
     // Always log the real exception — recovery must not hide the cause.
@@ -54,8 +56,10 @@ export function AppRouteError({ error, reset }: AppRouteErrorProps) {
     if (previousPathname.current !== pathname) {
       previousPathname.current = pathname;
       authRetryCount.current = 0;
+      routeRetryCount.current = 0;
       setReloadExhausted(false);
       setAuthRetrying(false);
+      setRouteRetrying(false);
       reset();
       return;
     }
@@ -76,17 +80,31 @@ export function AppRouteError({ error, reset }: AppRouteErrorProps) {
     if (isRecoverable) {
       const recovered = recoverFromChunkLoadError({ cause: error });
       if (!recovered) setReloadExhausted(true);
+      return;
     }
+
+    // Route render failures are read-only. Give transient database/network
+    // failures two bounded chances to recover before showing the page fallback.
+    if (!isAuthUnavailable && routeRetryCount.current < 2) {
+      routeRetryCount.current += 1;
+      setRouteRetrying(true);
+      const timer = window.setTimeout(() => reset(), 900 * routeRetryCount.current);
+      return () => window.clearTimeout(timer);
+    }
+
+    setRouteRetrying(false);
   }, [error, isAuthUnavailable, isRecoverable, pathname, reset]);
 
-  if ((isRecoverable && !reloadExhausted) || authRetrying) {
+  if ((isRecoverable && !reloadExhausted) || authRetrying || routeRetrying) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 p-6 text-center">
         <LoadingSpinner />
         <p className="text-sm text-muted-foreground">
           {authRetrying
             ? "Reconnecting to authentication…"
-            : "Loading the latest page…"}
+            : routeRetrying
+              ? "Reconnecting to load the latest page…"
+              : "Loading the latest page…"}
         </p>
       </div>
     );
