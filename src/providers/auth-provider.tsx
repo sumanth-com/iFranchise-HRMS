@@ -228,11 +228,19 @@ export function AuthProvider({
         pathname !== AUTH_ROUTES.login &&
         !isPublicAuthRoute
       ) {
-        const isExplicitLogout = Boolean(localStorage.getItem(LOGOUT_BROADCAST_KEY));
-        if (isExplicitLogout) {
-          router.push(`${AUTH_ROUTES.login}?signedOut=1`);
-          router.refresh();
-        }
+        // A definitive SIGNED_OUT can also follow a revoked/expired refresh token.
+        // Do not leave the user on a portal shell that can no longer load protected data.
+        const broadcastAt = Number(localStorage.getItem(LOGOUT_BROADCAST_KEY));
+        const isRecentExplicitLogout =
+          Number.isFinite(broadcastAt) &&
+          broadcastAt > 0 &&
+          Date.now() - broadcastAt < 30_000;
+        router.replace(
+          isRecentExplicitLogout
+            ? `${AUTH_ROUTES.login}?signedOut=1`
+            : `${AUTH_ROUTES.login}?sessionExpired=1`,
+        );
+        router.refresh();
         return;
       }
 
