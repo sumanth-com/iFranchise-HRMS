@@ -99,6 +99,20 @@ export function LoginForm({ queryParams }: { queryParams: LoginQueryParams }) {
     if (signedOutToastHandledRef.current) return;
 
     const params = new URLSearchParams(window.location.search);
+    if (params.get("sessionExpired") === "1") {
+      signedOutToastHandledRef.current = true;
+      params.delete("sessionExpired");
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        query ? `${AUTH_ROUTES.login}?${query}` : AUTH_ROUTES.login,
+      );
+      toast.message("Your session ended", {
+        description: "Sign in again to continue to your portal.",
+      });
+      return;
+    }
     if (params.get("signedOut") !== "1") return;
 
     signedOutToastHandledRef.current = true;

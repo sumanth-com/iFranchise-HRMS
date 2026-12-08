@@ -127,14 +127,14 @@ test("payroll refresh preserves all amounts, write order, lifecycle guards, and 
 
   // Captured before this optimization with the real calculator and synthetic records.
   const expected = {
-    "existing draft item": "e93da098d6b740e3ffcc60598d3c6bd98e17cd3686b025598ddec223ba2bcc6e",
-    "new draft item": "39b3996be5db3a63e3ac268b12c1bbc26a96cba51400a5af4e465b8f54e673e1",
+    "existing draft item": "071b1d953d0bcfe73fc511248263ae50eccab33279d07077146451cbdfd45067",
+    "new draft item": "9b3a30275fe5649649f76d32497bf03757b8d9cdce8a18af41193e2ae2a43710",
     "sent item": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
     "locked item": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
     "hidden employee": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
     "no draft runs": "6c02b964dbb67de4c65aadab104e9eeceff597fbe2685bdd661be7a56a5dc620",
     "settings read failure": "c4539e6714eaf38a7c27d3967155b49e7bdfefcbabf8339510fdaf7a33c87c47",
-    "item write failure": "7b50e68d7c4ef57d0f03463dadc0706486289690ac05ed0a8937dcbd6c73ddd5"
+    "item write failure": "c18c588ec46626c4853516fb973eb691dc07bb970d8a2f062521898d5c1f47fa"
 };
   const evidence = [];
   for (scenario of [

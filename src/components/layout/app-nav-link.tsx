@@ -30,6 +30,8 @@ function hrefToPath(href: AppNavLinkProps["href"]): string | null {
 export function AppNavLink({
   prefetch = false,
   onMouseEnter,
+  onFocus,
+  onBlur,
   onPointerDown,
   href,
   ...props
@@ -60,6 +62,15 @@ export function AppNavLink({
       onPointerDown={(event: PointerEvent<HTMLAnchorElement>) => {
         if (path) intent.press(path);
         onPointerDown?.(event);
+      }}
+      onFocus={(event) => {
+        // Keyboard users get the same single-destination warm-up as pointer users.
+        if (path) intent.hover(path);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        intent.cancel();
+        onBlur?.(event);
       }}
       onMouseEnter={(event: MouseEvent<HTMLAnchorElement>) => {
         if (path) intent.hover(path);

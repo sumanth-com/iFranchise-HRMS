@@ -39,8 +39,7 @@ async function EmployeeDocumentsExplorerSection({
 }
 
 export default async function EmployeeDocumentsPage() {
-  // Auth/permission only in the outer shell so soft-nav can paint cached
-  // explorer content while the explorer query resolves.
+  // Resolve the authenticated profile before loading document records.
   const profile = await requireServerAnyPermission([
     PORTAL_PERMISSIONS.employee,
     "documents.view",

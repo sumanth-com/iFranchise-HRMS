@@ -54,21 +54,6 @@ export function PortalSwitcher() {
     }
   }, [allowed]);
 
-  const prefetchPortals = useCallback(
-    (portals: PortalSwitchLink[]) => {
-      for (const portal of portals) {
-        if (prefetchedRef.current.has(portal.href)) continue;
-        prefetchedRef.current.add(portal.href);
-        try {
-          router.prefetch(portal.href);
-        } catch {
-          // Ignore prefetch failures.
-        }
-      }
-    },
-    [router],
-  );
-
   useEffect(() => {
     if (!allowed) {
       setAvailablePortals([]);
@@ -95,7 +80,6 @@ export function PortalSwitcher() {
     <DropdownMenu
       onOpenChange={(open) => {
         if (!open) return;
-        prefetchPortals(availablePortals);
         if (syncedRef.current) return;
         syncedRef.current = true;
         void syncFromServer();

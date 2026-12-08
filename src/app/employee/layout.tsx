@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { EmployeeAnnouncementGate } from "@/components/employee/announcements/employee-announcement-gate";
 import { PortalShellLayout } from "@/components/layout/portalshell-layout";
@@ -10,7 +10,18 @@ type EmployeeLayoutProps = {
   children: ReactNode;
 };
 
-export default async function EmployeeLayout({ children }: EmployeeLayoutProps) {
+export default function EmployeeLayout({ children }: EmployeeLayoutProps) {
+  return (
+    <PortalShellLayout portalVariant="employee">
+      <Suspense fallback={null}>
+        <EmployeeMandatoryAnnouncementGate />
+      </Suspense>
+      {children}
+    </PortalShellLayout>
+  );
+}
+
+async function EmployeeMandatoryAnnouncementGate() {
   const profile = await getCurrentUserProfile();
   const announcements = profile
     ? await loadEmployeeAnnouncementsForRequest(
@@ -23,11 +34,8 @@ export default async function EmployeeLayout({ children }: EmployeeLayoutProps) 
     : [];
 
   return (
-    <PortalShellLayout portalVariant="employee">
-      <EmployeeAnnouncementGate
-        initialAnnouncements={selectPendingMandatoryAnnouncements(announcements)}
-      />
-      {children}
-    </PortalShellLayout>
+    <EmployeeAnnouncementGate
+      initialAnnouncements={selectPendingMandatoryAnnouncements(announcements)}
+    />
   );
 }

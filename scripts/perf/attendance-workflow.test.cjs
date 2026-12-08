@@ -31,8 +31,9 @@ function fixture(t, options = {}) {
   t.mock.method(console, "warn", () => {});
   t.mock.method(console, "info", () => {});
   let row = options.row ? structuredClone(options.row) : null;
-  const calls = [], events = [];
+  const calls = [], events = [], afterTasks = [];
   const services = load("../../src/lib/manager/services/manager-self-attendance-service.ts", {
+    "next/server": { after: (task) => afterTasks.push(task) },
     "@/lib/audit/services/audit-service": { writeApplicationAudit: async (_, data) => events.push({ kind: "audit", data }) },
     "@/lib/attendance/late-warning-delivery": { scheduleLateCheckInWarning: (data) => events.push({ kind: "late-warning", data }) },
     "@/lib/attendance/services/attendance-notifications": Object.fromEntries(["notifyAttendanceCheckedIn", "notifyAttendanceCheckedOut", "notifyAttendanceCheckoutUpdated", "notifyAttendanceRegularizationRequested"].map(name => [name, async (...args) => events.push({ kind: name, args: args.slice(2) })])),
@@ -70,7 +71,7 @@ function fixture(t, options = {}) {
     return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
   });
   const supabase = createClient(ORIGIN, "fixture-key", { auth: { persistSession: false, autoRefreshToken: false } });
-  return { services, supabase, calls, events };
+  return { services, supabase, calls, events, afterTasks };
 }
 const openRow = { id: "attendance-a", attendance_date: "2026-11-09", check_in_at: "2026-11-09T03:30:00.000Z", check_out_at: null, attendance_status: "present", work_hours: 0, overtime_hours: 0, prior_work_seconds: 0, notes: null };
 
@@ -114,6 +115,7 @@ for (const kind of ["in", "out"]) {
     const gps = { latitude: 17.123456789, longitude: 78.987654321, accuracy: 22.25 };
     const start = performance.now();
     const result = await f.services.punchManagerAttendance(f.supabase, profile, { type: kind, ...gps });
+    await Promise.all(f.afterTasks.map((task) => task()));
     if (process.env.HRMS_PUNCH_TIMING_OUTPUT) require("node:fs").appendFileSync(process.env.HRMS_PUNCH_TIMING_OUTPUT, JSON.stringify({ kind, ms: Math.round(performance.now()-start), calls: f.calls.map(c => ({table:c.table,method:c.method,startMs:Math.round(c.started-start)})) })+"\n");
     const rpc = f.events.find(e => e.kind === "punch-rpc");
     assert.equal(rpc.data.p_latitude, gps.latitude);
@@ -126,8 +128,8 @@ for (const kind of ["in", "out"]) {
     const notificationIndex = f.events.findIndex(e => e.kind === (kind === "in" ? "notifyAttendanceCheckedIn" : "notifyAttendanceCheckedOut"));
     assert.ok(auditIndex > 0 && notificationIndex > auditIndex);
     if (kind === "out") {
-      assert.equal(f.events.find(e => e.kind === "attendance-update").data.work_hours, 8.5);
-      assert.equal(f.events.find(e => e.kind === "attendance-update").data.prior_work_seconds, 30600);
+      assert.equal(f.events.find(e => e.kind === "punch-rpc").data.p_work_hours, 8.5);
+      assert.equal(result.workHours, 8.5);
     }
   });
 }
@@ -136,7 +138,7 @@ test("inactive employees and duplicate open punches remain rejected before any w
   await t.test("inactive employee", async s => {
     const f = fixture(s, { inactive: true });
     await assert.rejects(f.services.punchManagerAttendance(f.supabase, profile, { type: "in" }), /not in the active workforce/);
-    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls.filter((call) => call.method === "GET").length, 3);
     assert.equal(f.events.length, 0);
   });
   await t.test("duplicate punch", async s => {
@@ -159,11 +161,12 @@ test("a concurrent punch remains idempotent and a mismatched RPC employee is rej
   });
 });
 
-test("required payroll refresh still finishes before revalidation and the attendance success response", async () => {
-  const events = [];
-  let release, settled = false;
+test("attendance returns promptly while payroll refresh runs through Next after()", async () => {
+  const events = [], afterTasks = [];
+  let release;
   const pending = new Promise(resolve => { release = resolve; });
   const { selfAttendancePunchAction } = load("../../src/lib/attendance/actions/self-attendance-punch-actions.ts", {
+    "next/server": { after: (task) => afterTasks.push(task) },
     "@/lib/permissions/server": { requireServerAnyPermission: async () => profile },
     "@/lib/supabase/server": { createClient: async () => ({}) },
     "@/lib/manager/services/manager-self-attendance-service": { punchManagerAttendance: async () => { events.push("punch"); return { attendanceDate: "2026-11-09" }; } },
@@ -171,11 +174,14 @@ test("required payroll refresh still finishes before revalidation and the attend
     "@/lib/attendance/self-attendance-revalidate": { revalidatePersonalAttendanceDashboardPaths: () => events.push("attendance-revalidate") },
     "@/lib/payroll/revalidate-open-payroll": { revalidateOpenPayrollPaths: () => events.push("payroll-revalidate") },
   });
-  const result = selfAttendancePunchAction({ type: "out" }).then(value => { settled = true; return value; });
+  const result = await selfAttendancePunchAction({ type: "out" });
+  assert.equal(result.success, true);
+  assert.deepEqual(events, ["punch", "attendance-revalidate"]);
+  assert.equal(afterTasks.length, 1);
+  const refresh = afterTasks[0]();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(settled, false);
-  assert.deepEqual(events, ["punch", "payroll-start"]);
+  assert.deepEqual(events, ["punch", "attendance-revalidate", "payroll-start"]);
   release();
-  assert.equal((await result).success, true);
-  assert.deepEqual(events, ["punch", "payroll-start", "payroll-end", "attendance-revalidate", "payroll-revalidate"]);
+  await refresh;
+  assert.deepEqual(events, ["punch", "attendance-revalidate", "payroll-start", "payroll-end", "payroll-revalidate"]);
 });

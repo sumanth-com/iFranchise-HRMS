@@ -65,7 +65,7 @@ export async function getTeamAttendanceSummary(
     };
   }
 
-  const [attendanceResult, correctionsResult] = await Promise.all([
+  const [attendanceResult, correctionsResult, rules] = await Promise.all([
     supabase
       .schema("hrms")
       .from("attendance")
@@ -85,12 +85,12 @@ export async function getTeamAttendanceSummary(
       .eq("correction_status", "pending")
       .is("approver_employee_id", null)
       .is("deleted_at", null),
+    getOrganizationAttendanceRules(supabase, organizationId),
   ]);
 
   if (attendanceResult.error) throw new Error(attendanceResult.error.message);
   if (correctionsResult.error) throw new Error(correctionsResult.error.message);
 
-  const rules = await getOrganizationAttendanceRules(supabase, organizationId);
   let presentToday = 0;
   let absentToday = 0;
   let lateToday = 0;
@@ -154,8 +154,10 @@ export async function listTeamAttendance(
   }
 
   const organizationId = profile.employee.organizationId;
-  const rules = await getOrganizationAttendanceRules(supabase, organizationId);
-  const breakMinutes = await getDefaultBreakMinutes(supabase, organizationId);
+  const [rules, breakMinutes] = await Promise.all([
+    getOrganizationAttendanceRules(supabase, organizationId),
+    getDefaultBreakMinutes(supabase, organizationId),
+  ]);
   const from = (parsed.page - 1) * parsed.pageSize;
   const to = from + parsed.pageSize - 1;
 
@@ -783,7 +785,7 @@ export async function getManagerTeamAttendancePageData(
   const parsed = parseParams(params);
   const organizationId = profile.employee.organizationId;
 
-  const [summary, records, lookups, teamMembers, monthlySummary] = await Promise.all([
+  const [summary, records, lookups, teamMembers] = await Promise.all([
     getTeamAttendanceSummary(
       supabase,
       profile,
@@ -794,7 +796,6 @@ export async function getManagerTeamAttendancePageData(
     listTeamAttendance(supabase, profile, teamIds, parsed),
     getTeamFilterLookups(supabase, organizationId, teamIds),
     getTeamMemberOptions(supabase, organizationId, teamIds),
-    getTeamMonthlyAttendanceSummary(supabase, profile, teamIds),
   ]);
 
   return {
@@ -805,6 +806,5 @@ export async function getManagerTeamAttendancePageData(
       employmentTypes: lookups.employmentTypes,
       teamMembers,
     },
-    monthlySummary,
   };
 }

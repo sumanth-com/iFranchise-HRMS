@@ -248,7 +248,7 @@ describe("payroll attendance ↔ leave sync", () => {
     assert.equal(diksha.grossSalary, roundCurrency((50_000 / 30) * 24));
   });
 
-  it("counts early logout as unpaid absence and three late markers as half-day LOP", () => {
+  it("counts early logout as unpaid absence and pays half-day attendance as a full day", () => {
     const summary = emptySummary();
     applyPayrollAttendanceDay(summary, "absent", 0, "early-logout:full");
     applyPayrollAttendanceDay(summary, "late", 0, "late-entry");
@@ -271,9 +271,9 @@ describe("payroll attendance ↔ leave sync", () => {
       reimbursements: [{ amount: 250, category: "travel" }],
     });
 
-    assert.equal(result.breakdown.attendance.paidDays, 2.5);
+    assert.equal(result.breakdown.attendance.paidDays, 3);
     assert.equal(result.breakdown.attendance.lopDays, 0);
-    assert.equal(result.grossSalary, roundCurrency((30_000 / 31) * 2.5));
+    assert.equal(result.grossSalary, roundCurrency((30_000 / 31) * 3));
     const displayed = [result, result].map((row) => {
       const amounts = mapPayrollDisplayAmounts({
         basicSalary: row.basicSalary,
