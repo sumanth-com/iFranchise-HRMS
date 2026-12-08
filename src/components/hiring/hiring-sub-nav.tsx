@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
 import { AppNavLink as Link } from "@/components/layout/app-nav-link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 import { HIRING_SUB_NAV, RECRUITMENT_ROUTES } from "@/lib/recruitment/constants";
 import { remapSubNavItems } from "@/lib/navigation/remap-sub-nav";
@@ -28,45 +27,12 @@ export function HiringSubNav({
   items,
 }: HiringSubNavProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [, startTransition] = useTransition();
 
   const navItems = remapSubNavItems(
     items ?? HIRING_SUB_NAV,
     RECRUITMENT_ROUTES.dashboard,
     basePath,
   );
-
-  // Proactively warm and prefetch all sibling tab routes on mount
-  useEffect(() => {
-    const idleId = window.requestIdleCallback
-      ? window.requestIdleCallback(() => {
-          for (const item of navItems) {
-            try {
-              router.prefetch(item.href);
-            } catch {
-              // ignore
-            }
-          }
-        })
-      : setTimeout(() => {
-          for (const item of navItems) {
-            try {
-              router.prefetch(item.href);
-            } catch {
-              // ignore
-            }
-          }
-        }, 50);
-
-    return () => {
-      if (window.cancelIdleCallback && typeof idleId === "number") {
-        window.cancelIdleCallback(idleId);
-      } else {
-        clearTimeout(idleId as NodeJS.Timeout);
-      }
-    };
-  }, [navItems, router]);
 
   return (
     <div className="flex justify-center">
@@ -78,19 +44,6 @@ export function HiringSubNav({
             <Link
               key={item.href}
               href={item.href}
-              prefetch={true}
-              onMouseEnter={() => {
-                try {
-                  router.prefetch(item.href);
-                } catch {
-                  // ignore
-                }
-              }}
-              onPointerDown={() => {
-                startTransition(() => {
-                  router.prefetch(item.href);
-                });
-              }}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                 isActive
